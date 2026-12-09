@@ -1,0 +1,70 @@
+# Duke Nukem 3D · Ultra Remastered
+
+A playable browser vertical slice with a native WebGPU presentation path, an EDuke32 WebAssembly campaign, and an original standalone Hollywood boulevard encounter.
+
+## Play
+
+Select **New Game → Play Boulevard Encounter** to enter the standalone scene immediately. Clear five troopers, open the theater door and activate the box-office switch. The service cabinets conceal a supply cache.
+
+Select **New Game → Import DUKE3D.GRP** for the original campaign. Choose a level and launch it. The importer validates the archive directory and discovers episode-one maps locally. The import stays on the device. EDuke32 owns movement, collision, scripts, AI, doors, elevators, secrets, sound, inventory, saves and level transitions.
+
+| Action | Boulevard | Original campaign |
+| --- | --- | --- |
+| Move and aim | WASD, mouse or arrow keys | EDuke32 bindings |
+| Fire | Left click or gamepad RT | EDuke32 bindings |
+| Weapon, reload | 1 pistol, 2 rocket launcher, R reload | Original weapon inventory |
+| Jump, sprint, use | Space, Shift, E | EDuke32 bindings |
+| Save or load | Escape → Save Game, Main Menu → Load Game | EDuke32 Escape menu |
+| Compare graphics | Modern or classic-style HUD in Settings | F8 toggles native enhancement |
+| Return | Pause → Main Menu | F10 |
+| Touch | Movement pad, drag to aim, fire, swap and use | Direction, turn, use and fire buttons |
+
+The original campaign writes its save files to the virtual filesystem. The browser mirrors save and configuration changes to IndexedDB. The standalone encounter uses a versioned local save slot.
+
+## Run and deploy
+
+Use Node 24, then run `npm ci` and `npm run dev`. The development server listens on port 3000. Use HTTPS or localhost for WebGPU, motion sensors and pointer capture.
+
+`npm run build` type-checks the application and produces `dist/`. `npm run preview` serves the production output. Vercel can import the project directory using the checked-in Vite configuration with output directory `dist`. All runtime resources are served from the same origin. Shader compilation, texture transcoding and original game-data access happen on the client.
+
+## Original engine integration
+
+The April 2003 source release targets Watcom and DOS. The inspected EDuke32-WASM fork already ports the blocking engine loop, input, audio and classic renderer through Emscripten and SDL. Its public repository was unarchived, with a December 3, 2026 push at inspection. GitHub supplied no repository-wide license classification. The source notices and Build license apply at the component level.
+
+The project pins revision `6fef34c698c40706e88e025f3abcbecf8f00bfc5`. It compiles with the upstream NETDUKE32 build flag because that revision references network symbols in gameplay code. The browser shell runs single-player and includes no multiplayer transport bundle. The binary contains no preloaded game archive.
+
+The local engine patch streams camera and weapon state, clipped opaque surface tags, visible sector boundaries, wall endpoints, sampled slope heights, enemy transforms and effect emitters. JavaScript copies retained state before WASM memory can grow. Reused GPU vertex buffers hold the triangulated sectors and portal bands. The original sprite and HUD coverage mask preserves overlays when replacing selected world materials.
+
+The native renderer uses a depth prepass, material relief, dynamic relighting, a city panorama, screen-space wet reflections, water distortion, near-depth occlusion, GLB pistol/pig-cop presentation and compute-driven sparks. Live explosion and flame emitters drive lights and volume integration. F8 returns to the underlying software renderer. The classic renderer also handles fallback when the native pipeline cannot initialize.
+
+Source and component terms are in [ASSETS.md](ASSETS.md). To rebuild the engine, activate Emscripten 6.0.5 and run `engine/build.sh`.
+
+## Standalone rendering and gameplay
+
+The boulevard is a newly authored combat encounter. It has a walk-in theater, sliding door, shattering windows, destructible barrels, pistol and rocket combat, a hidden cache, enemy projectiles, death and victory conditions. It uses its own simulation.
+
+Three.js WebGPURenderer runs the scene through TSL materials and post-processing. Features include ACES tone mapping, PBR, image-based lighting, a live street reflection pass, transmissive glass, dynamic shadows, GPU spark integration, ray-marched fire and smoke, shell casings, localized impact marks, explosions, camera shake, synthesized audio and indoor reverberation. Settings expose temporal AA, indirect light, ambient occlusion, motion blur, depth of field, bloom and diagnostics. Expensive post effects are opt-in.
+
+Four presets vary render scale, shadow resolution and particle pool size. Render scale responds to measured frame time. Fixed geometry is merged by material. Texture workers transcode the KTX2 façade on supported GPUs. Diagnostics report application frame time and GPU duration when timestamp queries are available. The glTF model generation command is `npm run assets:models`.
+
+## Verification
+
+Run `npm test` for archive validation, portal and slope geometry, asset formats and content packaging. Run a server, set `BASE_URL` to it, and invoke the following browser checks with Chromium available. Set `CHROMIUM` to override the Chromium executable path in the test scripts.
+
+- `npm run test:browser` exercises settings, responsive menus, shooting, movement and the save slot.
+- `node tests/encounter-features.mjs` exercises cinematic effects, rocket ammunition, touch firing and pause.
+- `node tests/graphics.mjs` captures the individual graphics options.
+- `DUKE_GRP=/path/to/DUKE3D.GRP ALL_MAPS=1 npm run test:campaign` imports the local archive, checks the engine's active level, verifies streamed geometry and tests classic comparison.
+- `python tests/visual.py` compares menu captures against small reference images and checks encounter contrast. This optional image check requires Pillow.
+
+## Scope and limits
+
+The menu uses animated key art. The original campaign combines native replacement passes with original sector rasterization, sprites and HUD compositing. Most original enemies and weapons retain their classic art. The game has no complete replacement asset library for the episode. The four-bone trooper has articulated hit and death animation. Full-body ragdolls, destructible structures, complete per-surface PBR map sets, full texture streaming and multi-bounce volumetric light transport remain outside this build.
+
+The cloud browser uses a software graphics adapter. Real iPhone, iPad, Apple Silicon and Windows gaming GPU frame rates, thermal behavior, gamepad hardware and long campaign playthroughs require hardware validation. No target-device frame rate or sustained performance result is claimed.
+
+## Release checks in this workspace
+
+Chromium initialized the production WebGPU pipeline on a software Vulkan adapter. The episode test checked E1L1 Hollywood Holocaust, E1L2 Red Light District, E1L3 Death Row, E1L4 Toxic Dump, E1L5 The Abyss and E1L6 Launch Facility against the live simulation's level ID. It also checked that each supplied actual visible-sector triangles. These checks cover level loading and rendering. They do not measure campaign completion or device performance.
+
+Screenshot inspection led to fixes for parallax-sky coverage, low-frame-rate aim recentering, first-person model presentation and temporal post-processing composition. Desktop and mobile menu regression references are included with the tests.

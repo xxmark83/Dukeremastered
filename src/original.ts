@@ -1,24 +1,213 @@
-import {localData,inspectGrp} from './archive';
-import {originalRenderer} from './original-render';
-import {settings} from './settings';
-type FS={writeFile:(s:string,b:Uint8Array|string)=>void,readFile:(s:string)=>Uint8Array,readdir:(s:string)=>string[],stat:(s:string)=>{mtime:Date}};
-type Module={canvas:HTMLCanvasElement;arguments:string[];FS:FS;preRun:(()=>void)[];onWorldFrame:(...a:number[])=>void;onGeometry?:NonNullable<Awaited<ReturnType<typeof originalRenderer>>>['geometry'];onAbort:(s:string)=>void;onRuntimeInitialized:()=>void;_Web_SetMute?:(n:number)=>void};
-declare global {interface Window{Module:Module}}
-const src=document.querySelector<HTMLCanvasElement>('#canvas')!,gpu=document.querySelector<HTMLCanvasElement>('#gpu')!,msg=document.querySelector<HTMLElement>('#load')!,compare=document.querySelector<HTMLButtonElement>('#compare')!;
-let enhanced=true,worldSeen=false;const mtimes=new Map<string,number>();let saves:Record<string,Uint8Array>={};
-async function persist(){const fs=window.Module?.FS;if(!fs)return;let dirty=false;for(const name of fs.readdir('/')){if(!/\.(esv|sav|cfg)$/i.test(name))continue;const time=fs.stat('/'+name).mtime.getTime();if(time===mtimes.get(name))continue;mtimes.set(name,time);saves[name]=fs.readFile('/'+name).slice();dirty=true}if(dirty)await localData('engine.saves',saves)}
-document.querySelector<HTMLButtonElement>('#back')!.onclick=async()=>{await persist();parent.postMessage('duke-engine-exit',location.origin)};
-async function boot(){
- const data=await localData<Uint8Array>('grp');if(!data)throw Error('Import DUKE3D.GRP from the main menu.');const maps=inspectGrp(data),level=Number(new URLSearchParams(location.search).get('level')||1);if(!maps.includes('E1L'+level+'.MAP'))throw Error('This level is unavailable in the imported archive.');
- const renderer=await originalRenderer(gpu,src).catch(()=>undefined);compare.hidden=!renderer;saves=await localData<Record<string,Uint8Array>>('engine.saves')||{};
- compare.onclick=()=>{enhanced=!enhanced;gpu.hidden=!enhanced;compare.textContent=enhanced?'Classic view':'Enhanced view';src.focus()};
- window.Module={canvas:src,arguments:['-nosetup','-nologo','-v1','-l'+level,'-s2'],FS:undefined as unknown as FS,
- preRun:[()=>{const fs=window.Module.FS;fs.writeFile('/DUKE3D.GRP',data);for(const [key,value]of Object.entries(saves))if(/^[\w. -]+\.(esv|sav|cfg)$/i.test(key))fs.writeFile('/'+key,value);fs.writeFile('/eduke32.cfg','[Screen Setup]\nScreenMode = 0\nScreenWidth = 800\nScreenHeight = 600\nScreenBPP = 8\n')}],
- onRuntimeInitialized:()=>{msg.textContent='Entering L.A. Meltdown…';src.focus();setInterval(()=>void persist().catch(console.error),2000);setTimeout(()=>window.Module._Web_SetMute?.(settings.audio?0:1),1200)},
- onAbort:s=>{msg.textContent='Engine stopped. '+s},onWorldFrame:(_x,_y,_z,_a,_s,_h,_w,kick)=>{worldSeen=true;msg.textContent='';renderer?.flash(kick>0&&kick<4?.82:0)},onGeometry:renderer?.geometry};
- const s=document.createElement('script');s.src='/engine/eduke32.js';s.onerror=()=>msg.textContent='Engine download failed. Return to the main menu to retry.';document.body.append(s);
- function draw(){if(renderer&&worldSeen&&enhanced){gpu.hidden=false;renderer.draw()}requestAnimationFrame(draw)}requestAnimationFrame(draw);
- src.addEventListener('click',()=>{src.focus();src.requestPointerLock?.()?.catch(()=>{})});window.addEventListener('pagehide',()=>renderer?.dispose());
- document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{const code=b.dataset.key!,num=({ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,ControlLeft:17,Space:32} as Record<string,number>)[code];function key(down:boolean){window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:code,keyCode:num,which:num,bubbles:true}))}b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);key(true)};b.onlostpointercapture=()=>key(false)})
+import { localData, inspectGrp } from "./archive";
+import { originalRenderer } from "./original-render";
+import { settings } from "./settings";
+type FS = {
+  writeFile: (s: string, b: Uint8Array | string) => void;
+  readFile: (s: string) => Uint8Array;
+  readdir: (s: string) => string[];
+  stat: (s: string) => { mtime: Date };
+};
+type Module = {
+  initialLevel: number;
+  modernActors?: boolean;
+  onActors?: (v: Float32Array) => void;
+  onPistol?: (k: number, x: number, y: number) => void;
+  canvas: HTMLCanvasElement;
+  arguments: string[];
+  FS: FS;
+  preRun: (() => void)[];
+  onWorldFrame: (...a: number[]) => void;
+  onGeometry?: NonNullable<
+    Awaited<ReturnType<typeof originalRenderer>>
+  >["geometry"];
+  onEmitters?: (v: Float32Array) => void;
+  onCoverage?: (v: Uint8Array, w: number, h: number) => void;
+  onAbort: (s: string) => void;
+  onRuntimeInitialized: () => void;
+  _Web_SetMute?: (n: number) => void;
+};
+declare global {
+  interface Window {
+    Module: Module;
+  }
 }
-void boot().catch(e=>{msg.textContent=e.message;compare.hidden=true})
+const src = document.querySelector<HTMLCanvasElement>("#canvas")!,
+  gpu = document.querySelector<HTMLCanvasElement>("#gpu")!,
+  msg = document.querySelector<HTMLElement>("#load")!,
+  compare = document.querySelector<HTMLButtonElement>("#compare")!;
+let enhanced = true,
+  worldSeen = false;
+let mouseEngaged = false;
+window.addEventListener(
+  "mousemove",
+  (event) => {
+    if (!mouseEngaged) event.stopImmediatePropagation();
+  },
+  true,
+);
+src.addEventListener("pointerdown", () => {
+  mouseEngaged = true;
+});
+const mtimes = new Map<string, number>();
+let saves: Record<string, Uint8Array> = {};
+async function persist() {
+  const fs = window.Module?.FS;
+  if (!fs) return;
+  let dirty = false;
+  for (const name of fs.readdir("/")) {
+    if (!/\.(esv|sav|cfg)$/i.test(name)) continue;
+    const time = fs.stat("/" + name).mtime.getTime();
+    if (time === mtimes.get(name)) continue;
+    mtimes.set(name, time);
+    saves[name] = fs.readFile("/" + name).slice();
+    dirty = true;
+  }
+  if (dirty) await localData("engine.saves", saves);
+}
+document.querySelector<HTMLButtonElement>("#back")!.onclick = async () => {
+  await persist();
+  parent.postMessage("duke-engine-exit", location.origin);
+};
+async function boot() {
+  const data = await localData<Uint8Array>("grp");
+  if (!data) throw Error("Import DUKE3D.GRP from the main menu.");
+  const maps = inspectGrp(data),
+    level = Number(new URLSearchParams(location.search).get("level") || 1);
+  if (!maps.includes("E1L" + level + ".MAP"))
+    throw Error("This level is unavailable in the imported archive.");
+  const renderer = await originalRenderer(gpu, src).catch((e) => {
+    console.warn("Enhanced renderer unavailable", e);
+    return undefined;
+  });
+  compare.hidden = !renderer;
+  saves = (await localData<Record<string, Uint8Array>>("engine.saves")) || {};
+  compare.onclick = () => {
+    enhanced = !enhanced;
+    window.Module.modernActors = enhanced;
+    window.Module.onGeometry = enhanced ? renderer?.geometry : undefined;
+    window.Module.onCoverage = enhanced ? renderer?.coverage : undefined;
+    window.Module.onEmitters = enhanced ? renderer?.emitters : undefined;
+    gpu.hidden = !enhanced;
+    compare.textContent = enhanced ? "Classic · F8" : "Enhanced · F8";
+    src.focus();
+  };
+  window.Module = {
+    initialLevel: level,
+    modernActors: !!renderer,
+    onActors: renderer?.actors,
+    onPistol: renderer?.pistol,
+    canvas: src,
+    arguments: ["-nosetup", "-nologo", "-v1", "-l" + level, "-s2"],
+    FS: undefined as unknown as FS,
+    preRun: [
+      () => {
+        const fs = window.Module.FS;
+        fs.writeFile("/DUKE3D.GRP", data);
+        for (const [key, value] of Object.entries(saves))
+          if (/^[\w. -]+\.(esv|sav|cfg)$/i.test(key))
+            fs.writeFile("/" + key, value);
+        if (!saves["eduke32.cfg"])
+          fs.writeFile(
+            "/eduke32.cfg",
+            "[Screen Setup]\nScreenMode = 0\nScreenWidth = 800\nScreenHeight = 600\nScreenBPP = 8\n",
+          );
+      },
+    ],
+    onRuntimeInitialized: () => {
+      msg.textContent = "Entering L.A. Meltdown…";
+      src.focus();
+      setInterval(() => void persist().catch(console.error), 2000);
+      setTimeout(
+        () => window.Module._Web_SetMute?.(settings.audio ? 0 : 1),
+        1200,
+      );
+    },
+    onAbort: (s) => {
+      msg.textContent = "Engine stopped. " + s;
+    },
+    onWorldFrame: (_x, _y, _z, _a, _s, _h, _w, kick, episode, level) => {
+      worldSeen = true;
+      gpu.dataset.level = "E" + (episode + 1) + "L" + (level + 1);
+      msg.textContent = "";
+      renderer?.flash(kick > 0 && kick < 4 ? 0.82 : 0);
+    },
+    onGeometry: renderer?.geometry,
+    onEmitters: renderer?.emitters,
+    onCoverage: renderer?.coverage,
+  };
+  const s = document.createElement("script");
+  s.src = "/engine/eduke32.js";
+  s.onerror = () =>
+    (msg.textContent =
+      "Engine download failed. Return to the main menu to retry.");
+  document.body.append(s);
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code === "F8" || e.code === "F10") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.code === "F8") compare.click();
+        else document.querySelector<HTMLButtonElement>("#back")!.click();
+      }
+    },
+    true,
+  );
+  function draw() {
+    if (renderer && worldSeen && enhanced) {
+      try {
+        renderer.draw();
+        gpu.hidden = !gpu.dataset.triangles;
+      } catch (e) {
+        console.warn("Enhanced rendering stopped", e);
+        enhanced = false;
+        gpu.hidden = true;
+        compare.hidden = true;
+        window.Module.modernActors = false;
+        window.Module.onGeometry = undefined;
+        window.Module.onCoverage = undefined;
+        window.Module.onEmitters = undefined;
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  src.addEventListener("click", () => {
+    src.focus();
+    src.requestPointerLock?.()?.catch(() => {});
+  });
+  window.addEventListener("pagehide", () => renderer?.dispose());
+  document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((b) => {
+    const code = b.dataset.key!,
+      num = (
+        {
+          ArrowUp: 38,
+          ArrowDown: 40,
+          ArrowLeft: 37,
+          ArrowRight: 39,
+          ControlLeft: 17,
+          Space: 32,
+        } as Record<string, number>
+      )[code];
+    function key(down: boolean) {
+      window.dispatchEvent(
+        new KeyboardEvent(down ? "keydown" : "keyup", {
+          code,
+          key: code,
+          keyCode: num,
+          which: num,
+          bubbles: true,
+        }),
+      );
+    }
+    b.onpointerdown = (e) => {
+      b.setPointerCapture(e.pointerId);
+      key(true);
+    };
+    b.onlostpointercapture = () => key(false);
+  });
+}
+void boot().catch((e) => {
+  msg.textContent = e.message;
+  compare.hidden = true;
+});

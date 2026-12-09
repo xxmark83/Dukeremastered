@@ -1,8 +1,152 @@
+diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
+index b7a09cd..d960a08 100644
+--- a/source/build/src/engine.cpp
++++ b/source/build/src/engine.cpp
+@@ -2889,8 +2889,38 @@ static int32_t setup_globals_cf1(usectorptr_t sec, int32_t pal, int32_t zd,
+ //
+ // ceilscan (internal)
+ //
++#ifdef __EMSCRIPTEN__
++// This file has been modified from Ken Silverman's original release.
++// Store the material class of opaque spans using the classic portal clip arrays.
++uint8_t studioSurface[1920*1080];
++bool studioTagging=false;
++static bool studioSky=false;
++static void Studio_TagSpan(int x1,int x2,const int16_t *top,const int16_t *bottom,int pic) {
++    if (!studioTagging) return;
++    uint8_t tag=1;
++    switch(pic) {
++        case 827: case 346: case 880: case 884: tag=2;break;
++        case 757: case 742: case 814: case 1204: case 245: case 821: case 743: tag=3;break;
++        case 815: case 372: case 268: tag=4;break;
++        case 852: tag=6;break;
++    }
++    if(studioSky)tag=5;
++    for(int x=max(0,x1);x<=min(xdimen-1,x2);x++) {
++        const int hi=max(0,max((int)top[x],(int)umost[x]))+windowxy1.y;
++        const int lo=min(ydimen,min((int)bottom[x],(int)dmost[x]))+windowxy1.y;
++        const int col=x+windowxy1.x;
++        if(col<0 || col>=xdim) continue;
++        for(int y=max(0,hi);y<min(ydim,lo);y++)studioSurface[y*xdim+col]=tag;
++    }
++}
++#endif
++
+ static void ceilscan(int32_t x1, int32_t x2, int32_t sectnum)
+ {
++#ifdef __EMSCRIPTEN__
++    Studio_TagSpan(x1,x2,umost,uplc,sector[sectnum].ceilingpicnum);
++#endif
++
+     int32_t x, y1, y2;
+     auto const sec = (usectorptr_t)&sector[sectnum];
+ 
+@@ -2989,6 +3019,10 @@ static void ceilscan(int32_t x1, int32_t x2, int32_t sectnum)
+ //
+ static void florscan(int32_t x1, int32_t x2, int32_t sectnum)
+ {
++#ifdef __EMSCRIPTEN__
++    Studio_TagSpan(x1,x2,dplc,dmost,sector[sectnum].floorpicnum);
++#endif
++
+      int32_t x, y1, y2;
+      auto const sec = (usectorptr_t)&sector[sectnum];
+ 
+@@ -3089,6 +3123,10 @@ static void wallscan(int32_t x1, int32_t x2,
+                      const int16_t *uwal, const int16_t *dwal,
+                      const int32_t *swal, const int32_t *lwal)
+ {
++#ifdef __EMSCRIPTEN__
++    Studio_TagSpan(x1,x2,uwal,dwal,globalpicnum);
++#endif
++
+     int32_t x;
+     intptr_t fpalookup;
+     int32_t y1ve[4], y2ve[4];
+@@ -3949,6 +3987,10 @@ next_most:
+ 
+ static void grouscan(int32_t dax1, int32_t dax2, int32_t sectnum, char dastat)
+ {
++#ifdef __EMSCRIPTEN__
++    Studio_TagSpan(dax1,dax2,dastat?dplc:umost,dastat?dmost:uplc,dastat?sector[sectnum].floorpicnum:sector[sectnum].ceilingpicnum);
++#endif
++
+     if (r_fpgrouscan)
+     {
+         fgrouscan(dax1, dax2, sectnum, dastat);
+@@ -4579,7 +4621,15 @@ static void classicDrawBunches(int32_t bunch)
+             else if ((sec->ceilingstat&1) == 0)
+                 ceilscan(xb1[bunchfirst[bunch]],xb2[bunchlast[bunch]],sectnum);
+             else
++            {
++#ifdef __EMSCRIPTEN__
++                studioSky=true;
++#endif
+                 parascan(0,bunch);
++#ifdef __EMSCRIPTEN__
++                studioSky=false;
++#endif
++            }
+         }
+ 
+         if ((andwstat2&12) != 12)   //draw floors
+@@ -4594,7 +4644,15 @@ static void classicDrawBunches(int32_t bunch)
+             else if ((sec->floorstat&1) == 0)
+                 florscan(xb1[bunchfirst[bunch]],xb2[bunchlast[bunch]],sectnum);
+             else
++            {
++#ifdef __EMSCRIPTEN__
++                studioSky=true;
++#endif
+                 parascan(1,bunch);
++#ifdef __EMSCRIPTEN__
++                studioSky=false;
++#endif
++            }
+         }
+     }
+ 
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index c40b977..1da8ddd 100644
+index c40b977..c0ca9e4 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
-@@ -824,6 +824,14 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -817,6 +817,35 @@ static void G_ReadGLFrame(void)
+ }
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++// Presentation-only coverage mask. Preserve game art for actors, weapons, HUD and menus.
++static uint8_t studioCoverage[1920*1080];
++static bool studioCaptured = false;
++extern uint8_t studioSurface[];
++extern bool studioTagging;
++static void Studio_Coverage(bool finish)
++{
++    if (!EM_ASM_INT({return Module.onCoverage ? 1 : 0;}) ||
++        xdim <= 0 || ydim <= 0 || xdim > 1920 || ydim > 1080) return;
++    if (finish && !studioCaptured) return;
++    videoBeginDrawing();
++    if (frameplace) {
++        for (int y=0;y<ydim;y++) {
++            const uint8_t *pixels=(const uint8_t *)frameplace+y*bytesperline;
++            uint8_t *dst=studioCoverage+y*xdim;
++            if (!finish) Bmemcpy(dst,pixels,xdim);
++            else for (int x=0;x<xdim;x++)
++                dst[x]=(pixels[x]==dst[x] && x>=windowxy1.x && x<=windowxy2.x &&
++                        y>=windowxy1.y && y<=windowxy2.y) ? studioSurface[y*xdim+x] : 0;
++        }
++        studioCaptured=!finish;
++        if (finish) EM_ASM({Module.onCoverage(HEAPU8.subarray($0,$0+$1*$2),$1,$2);},
++            studioCoverage,xdim,ydim);
++    }
++    videoEndDrawing();
++}
++#endif
++
+ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ {
+     MICROPROFILE_SCOPEI("Game", EDUKE32_FUNCTION, MP_YELLOWGREEN);
+@@ -824,6 +853,14 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
      auto const &thisPlayer = g_player[playerNum];
      auto const  pPlayer    = thisPlayer.ps;
  
@@ -17,33 +161,156 @@ index c40b977..1da8ddd 100644
      int const viewingRange = viewingrange;
  
      if (g_networkMode == NET_DEDICATED_SERVER) return;
-@@ -916,6 +924,29 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -916,6 +953,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
              yax_drawrooms(G_DoSpriteAnimations, pSprite->sectnum, 0, smoothRatio);
              G_DoSpriteAnimations(pSprite->x, pSprite->y, pSprite->z - ZOFFSET6, fix16_to_int(CAMERA(q16ang)), smoothRatio);
+             renderDrawMasks();
++
+         }
+     }
+     else
+@@ -1183,6 +1221,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ #ifdef DEBUG_MIRRORS_ONLY
+             bitmap_set(gotpic, MIRROR);
+ #else
++#ifdef __EMSCRIPTEN__
++            studioTagging=xdim>0 && ydim>0 && xdim<=1920 && ydim<=1080 && !g_screenCapture && !screenTilting &&
++                EM_ASM_INT({return Module.onCoverage && Module.modernActors ? 1 : 0;});
++            if(studioTagging)Bmemset(studioSurface,1,xdim*ydim);
++#endif
+             yax_preparedrawrooms();
+             renderDrawRoomsQ16(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),CAMERA(sect));
+             yax_drawrooms(G_DoSpriteAnimations, CAMERA(sect), 0, smoothRatio);
+@@ -1193,8 +1236,67 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+             G_DoSpriteAnimations(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
+ #ifdef LEGACY_ROR
+             drawing_ror = 0;
++#endif
++#ifdef __EMSCRIPTEN__
++            studioTagging=false;
++            Studio_Coverage(false);
++            EM_ASM({if(Module.onPistol)Module.onPistol(-1,0,0);});
++            if (EM_ASM_INT({return Module.onEmitters ? 1 : 0;})) {
++                static float lights[16][4]; int n=0;
++                for(int j=0;j<spritesortcnt && n<16;j++) {
++                    const auto &t=tsprite[j]; if((unsigned)t.owner>=MAXSPRITES) continue;
++                    const int pic=sprite[t.owner].picnum;
++                    const bool explosion=pic==EXPLOSION2 || pic==EXPLOSION2BOT;
++                    if(!explosion && pic!=FIRE && pic!=FIRE2 && pic!=BURNING && pic!=BURNING2 && pic!=RPG) continue;
++                    lights[n][0]=t.x/1024.f; lights[n][1]=t.y/1024.f;
++                    lights[n][2]=t.z/16384.f-.1f; lights[n][3]=explosion?2.4f:.75f; n++;
++                }
++                EM_ASM({Module.onEmitters(HEAPF32.subarray($0>>2,($0>>2)+$1*4));},lights,n);
++            }
++#endif
++#ifdef __EMSCRIPTEN__
++            if (EM_ASM_INT({return Module.modernActors && Module.onActors ? 1 : 0;})) {
++                static float actors[128][8]; int count=0;
++                for(int j=0;j<spritesortcnt && count<128;j++) {
++                    auto &t=tsprite[j]; if((unsigned)t.owner>=MAXSPRITES || !t.xrepeat || !t.yrepeat)continue;
++                    const auto &src=sprite[t.owner];
++                    if(src.extra<=0 || (src.picnum!=PIGCOP && src.picnum!=PIGCOPSTAYPUT) ||
++                       (t.cstat & CSTAT_SPRITE_ALIGNMENT) || t.statnum==TSPR_TEMP)continue;
++                    auto &r=actors[count++];r[0]=t.x/1024.f;r[1]=t.y/1024.f;r[2]=t.z/16384.f;
++                    r[3]=t.ang*(6.28318530718f/2048.f);
++                    r[4]=tilesiz[t.picnum].y*t.yrepeat/(4096.f*2.52f);
++                    r[5]=src.xvel ? (int32_t)totalclock*.06f+t.owner : 0.f;r[6]=t.shade;r[7]=t.owner;
++                    t.xrepeat=t.yrepeat=0;
++                }
++                EM_ASM({Module.onActors(HEAPF32.subarray($0>>2,($0>>2)+$1*8));},actors,count);
++            }
+ #endif
              renderDrawMasks();
 +#ifdef __EMSCRIPTEN__
 +            // Copy wall endpoints and slope samples into a compact presentation buffer.
 +            // Simulation lists stay owned by Build. No renderer writes into the heap.
 +            if (EM_ASM_INT({ return Module.onGeometry ? 1 : 0; })) {
-+                static int32_t records[MAXWALLS][12];
++                static int32_t records[MAXWALLS][17];
 +                for (int sec=0; sec<numsectors; ++sec) {
 +                    const auto &s=sector[sec];
 +                    for (int i=s.wallptr; i<s.wallptr+s.wallnum; ++i) {
 +                        const auto &w=wall[i]; auto &row=records[i];
-+                        row[0]=w.x; row[1]=w.y; row[2]=w.point2; row[3]=sec;
++                        row[0]=w.x; row[1]=w.y; row[2]=w.point2; row[3]=bitmap_test(gotsector,sec)?sec:-1;
 +                        row[4]=getceilzofslope(sec,w.x,w.y); row[5]=getflorzofslope(sec,w.x,w.y);
 +                        row[6]=w.nextsector; row[7]=s.ceilingstat; row[8]=s.floorstat;
 +                        row[9]=w.nextsector<0 ? 0 : getceilzofslope(w.nextsector,w.x,w.y);
 +                        row[10]=w.nextsector<0 ? 0 : getflorzofslope(w.nextsector,w.x,w.y);
-+                        row[11]=w.cstat;
++                        row[11]=w.cstat;row[12]=w.picnum;row[13]=s.ceilingpicnum;row[14]=s.floorpicnum;
++                        const auto &end=wall[w.point2];
++                        row[15]=w.nextsector<0?0:getceilzofslope(w.nextsector,end.x,end.y);
++                        row[16]=w.nextsector<0?0:getflorzofslope(w.nextsector,end.x,end.y);
 +                    }
 +                }
-+                EM_ASM({ Module.onGeometry(HEAP32.subarray($0>>2,($0>>2)+$1*12),
++                EM_ASM({ Module.onGeometry(HEAP32.subarray($0>>2,($0>>2)+$1*17),
 +                    $2,$3,$4,$5,$6,$7,$8); },records,numwalls,CAMERA(pos.x),CAMERA(pos.y),
 +                    CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),viewingrange,yxaspect);
 +            }
 +#endif
-+
+ #endif
          }
+ 
+@@ -6613,6 +6715,9 @@ void drawframe_do(void)
+         G_DrawBackground();
+ 
+     G_DisplayRest(smoothratio);
++#ifdef __EMSCRIPTEN__
++    Studio_Coverage(true);
++#endif
+ 
+     g_frameJustDrawn = true;
+     g_lastFrameEndTime = timerGetNanoTicks();
+@@ -7224,6 +7329,18 @@ MAIN_LOOP_RESTART:
+         G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
      }
-     else
+ 
++#ifdef __EMSCRIPTEN__
++    // Restore the browser's explicit warp after upstream menu/config initialization.
++    const int studioLevel=EM_ASM_INT({
++        const n=Module.initialLevel|0;Module.initialLevel=0;return n;
++    });
++    if (studioLevel>=1 && studioLevel<=MAXLEVELS && numplayers==1) {
++        ud.m_volume_number=ud.volume_number=0;
++        ud.m_level_number=ud.level_number=studioLevel-1;
++        ud.warp_on=1;
++    }
++#endif
++
+     if (myplayer.gm & MODE_NEWGAME)
+     {
+         G_NewGame(ud.m_volume_number, ud.m_level_number, ud.m_player_skill);
+diff --git a/source/duke3d/src/player.cpp b/source/duke3d/src/player.cpp
+index e9bb71d..1cd88f0 100644
+--- a/source/duke3d/src/player.cpp
++++ b/source/duke3d/src/player.cpp
+@@ -2477,6 +2477,15 @@ void P_DisplayWeapon(void)
+     hudweap.count       = *weaponFrame;
+     hudweap.lookhalfang = pPlayer->look_ang >> 1;
+ 
++#ifdef __EMSCRIPTEN__
++    if (currentWeapon==PISTOL_WEAPON && ud.drawweapon==1 && sprite[pPlayer->i].xrepeat>=40
++        && !(pPlayer->gm & MODE_MENU) && EM_ASM_INT({
++            if (!Module.modernActors || !Module.onPistol) return 0;
++            Module.onPistol($0,$1,$2); return 1;
++        },*weaponFrame,weaponX,weaponYOffset))
++        goto enddisplayweapon;
++#endif
++
+     if (VM_OnEvent(EVENT_DISPLAYWEAPON, pPlayer->i, screenpeek) == 0)
+     {
+ #ifndef EDUKE32_STANDALONE
+@@ -3289,7 +3298,15 @@ void P_UpdateAngles(int const playerNum, input_t &input)
+     }
+     else if (pPlayer->return_to_center > 0 || thisPlayer.horizRecenter)
+     {
++#ifdef __EMSCRIPTEN__
++        // A slow frame during GPU compilation must not overshoot the aim center.
++        const fix16_t oldHorizon=pPlayer->q16horiz;
++#endif
+         pPlayer->q16horiz = fix16_sadd(pPlayer->q16horiz, fix16_from_float(scaleToInterval(fix16_to_float(F16(66.666) - fix16_sdiv(pPlayer->q16horiz, F16(1.5))))));
++#ifdef __EMSCRIPTEN__
++        pPlayer->q16horiz=fix16_clamp(pPlayer->q16horiz,min(oldHorizon,F16(100)),max(oldHorizon,F16(100)));
++#endif
++
+ 
+         if ((!pPlayer->return_to_center && thisPlayer.horizRecenter) || (pPlayer->q16horiz >= F16(99.9) && pPlayer->q16horiz <= F16(100.1)))
+         {

@@ -1,12 +1,83 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#111313"><title>Duke Nukem 3D · Ultra Remastered</title><link rel="icon" href="/mark.svg"></head>
-<body><main id="shell"><div class="backdrop"></div><div class="shade"></div><canvas id="embers" aria-hidden="true"></canvas>
-<header><div class="brand"><i data-icon="nuke"></i><b>DUKE NUKEM <em>3D</em></b></div><div class="status"><span></span>SYSTEM ONLINE</div><div class="utility"><button id="audio" aria-label="Toggle audio"><i data-icon="audio"></i><span>AUDIO ON</span></button><button id="screen" aria-label="Toggle fullscreen"><i data-icon="expand"></i></button></div></header>
-<section class="home"><div class="overline"><span class="bars"></span>MAIN MENU<span class="rule"></span></div>
-<h1 aria-label="Duke Nukem 3D"><span class="duke">DUKE</span><span class="nukem">NUKEM<b>3D</b></span></h1>
-<div class="subtitle"><span></span>ULTRA REMASTERED<span></span></div>
-<nav id="menu"><button class="launch" data-act="play"><i data-icon="play"></i><span>NEW GAME</span><i data-icon="arrow"></i></button><button data-act="load"><i data-icon="folder"></i><span>LOAD GAME</span><i data-icon="chevron"></i></button><button data-act="settings"><i data-icon="sliders"></i><span>SETTINGS</span><i data-icon="chevron"></i></button><button data-act="controls"><i data-icon="pad"></i><span>CONTROLS</span><i data-icon="chevron"></i></button></nav>
-</section>
-<aside class="mission"><div class="mission-label"><i data-icon="pin"></i> MISSION LOCATION <span></span></div><div class="mission-title">Hollywood Holocaust</div><div class="mission-meta">E1L1 <b>/</b> LOS ANGELES, CA</div></aside>
-<footer><div><kbd>↑</kbd><kbd>↓</kbd><span>Navigate</span><kbd>↵</kbd><span>Select</span></div><div class="build"><i></i> REMASTER BUILD <b>0.1.0</b></div></footer></main>
-<div id="stage"></div><dialog id="panel" aria-labelledby="dialog-title"><div class="modal-top"><span class="bars"></span><span>DUKE NUKEM 3D</span><button id="close" aria-label="Close dialog">×</button></div><h2 id="dialog-title"></h2><div id="body"></div></dialog><div id="notice" role="status"></div><script type="module" src="/src/main.ts"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#111313" />
+    <title>Duke Nukem 3D · Ultra Remastered</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <main id="shell">
+      <div class="backdrop"></div>
+      <div class="shade"></div>
+      <canvas id="embers" aria-hidden="true"></canvas>
+      <header>
+        <div class="brand">
+          <i data-icon="nuke"></i><b>DUKE NUKEM <em>3D</em></b>
+        </div>
+        <div class="status"><span></span>SYSTEM ONLINE</div>
+        <div class="utility">
+          <button id="audio" aria-label="Toggle audio">
+            <i data-icon="audio"></i><span>AUDIO ON</span></button
+          ><button id="screen" aria-label="Toggle fullscreen">
+            <i data-icon="expand"></i>
+          </button>
+        </div>
+      </header>
+      <section class="home">
+        <div class="overline">
+          <span class="bars"></span>MAIN MENU<span class="rule"></span>
+        </div>
+        <h1 aria-label="Duke Nukem 3D">
+          <span class="duke">DUKE</span
+          ><span class="nukem">NUKEM<b>3D</b></span>
+        </h1>
+        <div class="subtitle"><span></span>ULTRA REMASTERED<span></span></div>
+        <nav id="menu">
+          <button class="launch" data-act="play">
+            <i data-icon="play"></i><span>NEW GAME</span
+            ><i data-icon="arrow"></i></button
+          ><button data-act="load">
+            <i data-icon="folder"></i><span>LOAD GAME</span
+            ><i data-icon="chevron"></i></button
+          ><button data-act="settings">
+            <i data-icon="sliders"></i><span>SETTINGS</span
+            ><i data-icon="chevron"></i></button
+          ><button data-act="controls">
+            <i data-icon="pad"></i><span>CONTROLS</span
+            ><i data-icon="chevron"></i>
+          </button>
+        </nav>
+      </section>
+      <aside class="mission">
+        <div class="mission-label">
+          <i data-icon="pin"></i> MISSION LOCATION <span></span>
+        </div>
+        <div class="mission-title">Hollywood Holocaust</div>
+        <div class="mission-meta">E1L1 <b>/</b> LOS ANGELES, CA</div>
+      </aside>
+      <footer>
+        <div>
+          <kbd>↑</kbd><kbd>↓</kbd><span>Navigate</span><kbd>↵</kbd
+          ><span>Select</span>
+        </div>
+        <div class="build"><i></i> REMASTER BUILD <b>0.1.0</b></div>
+      </footer>
+    </main>
+    <div id="stage"></div>
+    <dialog id="panel" aria-labelledby="dialog-title">
+      <div class="modal-top">
+        <span class="bars"></span><span>DUKE NUKEM 3D</span
+        ><button id="close" aria-label="Close dialog">×</button>
+      </div>
+      <h2 id="dialog-title"></h2>
+      <div id="body"></div>
+    </dialog>
+    <div id="notice" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
