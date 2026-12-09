@@ -1,6 +1,7 @@
 import * as T from "three/webgpu";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { reflector, texture, mix, vec2 } from "three/tsl";
+import type { Weather } from "./settings";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export function seeded(seed: number) {
@@ -145,6 +146,7 @@ export function createWorld(
   scene: T.Scene,
   reflections: boolean,
   facadeTex: T.Texture,
+  weather: Weather,
 ) {
   const staticRoot = new T.Group();
   scene.add(staticRoot);
@@ -204,8 +206,8 @@ export function createWorld(
   asphalt.repeat.set(10, 30);
   const ground = new T.MeshStandardNodeMaterial({
     map: asphalt,
-    roughness: 0.27,
-    metalness: 0.29,
+    roughness: weather === "Dry" ? 0.79 : 0.27,
+    metalness: weather === "Dry" ? 0.08 : 0.29,
   });
   const plane = new T.Mesh(new T.PlaneGeometry(33, 100), ground);
   plane.rotation.x = -Math.PI / 2;
@@ -220,7 +222,11 @@ export function createWorld(
     ground.colorNode = mix(
       texture(asphalt),
       mirror,
-      texture(asphalt).r.mul(8).add(0.08).clamp(0.09, 0.64),
+      texture(asphalt)
+        .r.mul(8)
+        .add(0.08)
+        .clamp(0.09, 0.64)
+        .mul(weather === "Dry" ? 0.15 : weather === "Storm" ? 1.17 : 1),
     );
   }
   pavement.map = surface("pavement");
@@ -243,8 +249,11 @@ export function createWorld(
       const z = 42 - i * 10,
         h = 8 + r() * 13,
         x = side * 20;
-      if (!(i === 4 && side === 1)) solid(x, h / 2, z, 12, h, 9.85, brick);
-      if (i === 4 && side === 1) continue;
+      if ((i === 4 && side === 1) || (side === -1 && (i === 2 || i === 3)))
+        continue;
+      solid(x, h / 2, z, 12, h, 9.85, brick);
+      box(staticRoot, x + side * 0.8, h + 0.9, z, 9.6, 1.8, 8.6, brick);
+      box(staticRoot, x + side * 1.1, h + 2, z - 0.7, 7.5, 0.45, 6.7, metal);
       const facade = new T.Mesh(new T.PlaneGeometry(9.84, h), facadeMat);
       facade.position.set(side * 13.97, h / 2, z);
       facade.rotation.y = (-side * Math.PI) / 2;
@@ -301,6 +310,78 @@ export function createWorld(
     box(staticRoot, -0.18, 0.012, z, 0.1, 0.01, 2.6, cream);
     box(staticRoot, 0.18, 0.012, z, 0.1, 0.01, 2.6, cream);
   }
+  // The western arcade is open at each arch and capped by a recessed service wall.
+  const stone = material(0x9b8270, 0.14, 0.57);
+  const brass = material(0x825c40, 0.72, 0.36);
+  const archProfile = new T.Shape();
+  const archRadius = 1.6,
+    spring = 2.16;
+  archProfile.moveTo(archRadius, spring);
+  archProfile.absarc(0, spring, archRadius, 0, Math.PI, false);
+  archProfile.lineTo(-1.86, spring);
+  archProfile.absarc(0, spring, 1.86, Math.PI, 0, true);
+  archProfile.closePath();
+  const archGeometry = new T.ExtrudeGeometry(archProfile, {
+    depth: 0.8,
+    curveSegments: 12,
+    bevelEnabled: true,
+    bevelSize: 0.027,
+    bevelThickness: 0.026,
+    bevelSegments: 1,
+  });
+  archGeometry.setIndex(
+    Array.from(
+      { length: archGeometry.getAttribute("position").count },
+      (_, index) => index,
+    ),
+  );
+  solid(-22, 3.8, 17, 1, 7.6, 20.2, brick);
+  for (const z of [7, 27]) solid(-18, 2.1, z, 7.4, 4.2, 0.56, brick);
+  box(staticRoot, -18, 4.33, 17, 8, 1, 20.4, brick);
+  box(staticRoot, -18.7, 8.35, 17, 6.65, 7, 20.4, brick);
+  box(staticRoot, -20, 12.4, 16, 5.4, 1.1, 17.1, brick);
+  box(staticRoot, -17.8, 0.03, 17, 7.7, 0.12, 19.65, pavement);
+  box(staticRoot, -13.93, 4.46, 17, 0.4, 0.19, 20.52, brass);
+  for (let bay = 0; bay < 5; bay++) {
+    const z = 9 + bay * 4;
+    const arch = new T.Mesh(archGeometry, stone);
+    arch.position.set(-14.65, 0, z);
+    arch.rotation.y = Math.PI / 2;
+    staticRoot.add(arch);
+    solid(-14.2, 1.08, z - 2, 0.94, 2.16, 0.52, stone);
+    box(staticRoot, -14.2, 0.23, z - 2, 1.1, 0.37, 0.76, stone);
+    box(staticRoot, -14.2, 2.02, z - 2, 1.04, 0.18, 0.72, brass);
+    box(staticRoot, -18, 3.75, z, 7.1, 0.15, 0.19, brass);
+    box(staticRoot, -20.4, 1.8, z, 0.12, 2.7, 2.6, metal);
+    box(staticRoot, -20.28, 2.9, z, 0.14, 0.16, 2.44, blue);
+    box(staticRoot, -17.8, 3.69, z, 0.6, 0.07, 0.29, gold);
+  }
+  for (const z of [11, 23]) {
+    solid(-20.1, 0.48, z, 1.3, 0.96, 2.1, metal);
+    box(staticRoot, -20.1, 0.99, z, 1.52, 0.13, 2.34, brass);
+    box(staticRoot, -19.42, 0.61, z, 0.04, 0.43, 1.81, stone);
+  }
+  for (const z of [9, 13, 17, 21, 25]) {
+    for (let slat = 0; slat < 10; slat++)
+      box(staticRoot, -20.31, 0.67 + slat * 0.19, z, 0.046, 0.032, 2.52, brass);
+    for (const side of [-1, 1])
+      box(staticRoot, -20.2, 1.58, z + side * 1.35, 0.2, 2.68, 0.083, stone);
+  }
+  for (const x of [-16.1, -19.1])
+    box(staticRoot, x, 0.096, 17, 0.048, 0.009, 19.1, brass);
+  point(-17.2, 3.24, 13.2, 0x63acda, 51, 10.5);
+  point(-16.5, 3.4, 22, 0xe5aa65, 58, 11);
+  lamp(
+    "ARCADE",
+    "#253335",
+    "#83e0d6",
+    -13.72,
+    4.83,
+    17,
+    7.1,
+    0.86,
+    Math.PI / 2,
+  );
   // Walk-in picture palace on the east sidewalk.
   solid(24, 5, 2, 0.6, 10, 10, brick);
   solid(19, 5, -3, 10, 10, 0.5, brick);
@@ -312,6 +393,18 @@ export function createWorld(
     box(staticRoot, 14.2, 1.7, z, 0.45, 3.4, 0.4, cream);
     box(staticRoot, 22.7, 2.2, z, 0.2, 1.9, 1.4, red);
   }
+  for (const z of [-1.9, 0.7, 3.3, 5.9]) {
+    const rib = new T.Mesh(archGeometry, brass);
+    rib.position.set(17.6, 0.06, z);
+    staticRoot.add(rib);
+    for (const x of [15.85, 19.35]) {
+      box(staticRoot, x, 1.12, z, 0.15, 2.2, 0.2, brass);
+      box(staticRoot, x, 2.1, z, 0.17, 0.13, 0.23, gold);
+    }
+  }
+  for (const z of [-1.65, 5.65])
+    box(staticRoot, 21.74, 0.94, z, 1.35, 1.65, 1.35, metal).rotation.y =
+      Math.PI / 4;
   box(staticRoot, 13.2, 4.3, 2, 4, 1.35, 11, cream);
   lamp(
     "MIDNIGHT SHOW",
@@ -581,7 +674,13 @@ export function createWorld(
     return b;
   });
   const exit = box(scene, 23, 1.45, 2, 0.18, 1, 1, glow(0x20ffab, 2));
-  return { walls, panes, barrels, exit, door };
+  archGeometry.dispose();
+  function cover(x: number, z: number) {
+    if (x < -13.6 && x > -22.6 && z > 6.8 && z < 27.2) return 4.4;
+    if (x > 11.1 && x < 24 && Math.abs(z - 2) < 5.3) return 4.2;
+    return 0;
+  }
+  return { walls, panes, barrels, exit, door, cover };
 }
 export function alien() {
   const g = new T.Group(),

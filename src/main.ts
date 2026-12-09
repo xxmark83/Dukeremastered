@@ -8,7 +8,7 @@ import {
   apple,
   promptInstall,
 } from "./pwa";
-import { settings, persist, presets } from "./settings";
+import { settings, persist, presets, weatherModes } from "./settings";
 import { unlock, sfx, volume } from "./sound";
 import { localData, inspectGrp } from "./archive";
 import type { play, Saved, End } from "./game";
@@ -367,6 +367,14 @@ function options() {
     persist();
   };
   row("Encounter quality", select);
+  const weather = document.createElement("select");
+  for (const mode of weatherModes) weather.add(new Option(mode, mode));
+  weather.value = settings.weather;
+  weather.onchange = () => {
+    settings.weather = weather.value as typeof settings.weather;
+    persist();
+  };
+  row("Boulevard weather", weather);
   button("TOUCH CONTROLS", touchOptions);
   button("APP INSTALLATION", installation);
   for (const [k, l] of [

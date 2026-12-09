@@ -1,3 +1,4 @@
+import { createWeather } from "./weather";
 import { createSentinel } from "./sentinel";
 import { mountTouch } from "./touch";
 import * as T from "three/webgpu";
@@ -130,7 +131,18 @@ export async function play(
   env.mapping = T.EquirectangularReflectionMapping;
   scene.environment = env;
   scene.environmentIntensity = 0.68;
-  const world = createWorld(scene, settings.reflections, facade);
+  const world = createWorld(
+    scene,
+    settings.reflections,
+    facade,
+    settings.weather,
+  );
+  const weather = createWeather(
+    scene,
+    settings.weather,
+    q.sparks * 3,
+    world.cover,
+  );
   world.door.castShadow = true;
   const gun = {
     g: pistol.scene,
@@ -953,7 +965,8 @@ export async function play(
         projectiles.splice(i, 1);
       }
     }
-    acoustics(camera.position.x > 14 && Math.abs(camera.position.z - 2) < 5);
+    const covered = world.cover(camera.position.x, camera.position.z) > 0;
+    acoustics(covered);
     carLight.intensity = 72 + Math.sin(elapsed * 16) * 15;
     if (Math.floor(elapsed * 9) !== Math.floor((elapsed - dt) * 9))
       fx.smoke(fire);
@@ -999,7 +1012,9 @@ export async function play(
       tick(1 / 60);
       accumulator -= 1 / 60;
     }
-    fx.update(Math.min(0.06, raw));
+    const frameDelta = Math.min(0.06, raw);
+    fx.update(frameDelta);
+    moon.intensity = 2.25 + weather.update(frameDelta, camera.position) * 0.85;
     if (settings.diagnostics)
       el(".diagnostics").textContent = (
         renderer.backend as unknown as { isWebGPUBackend?: boolean }
@@ -1085,7 +1100,7 @@ export async function play(
         mats = new Set<T.Material>(),
         textures = new Set<T.Texture>();
       scene.traverse((o) => {
-        if (o instanceof T.Mesh) {
+        if (o instanceof T.Mesh || o instanceof T.LineSegments) {
           geos.add(o.geometry);
           for (const mat of [o.material].flat()) {
             mats.add(mat);

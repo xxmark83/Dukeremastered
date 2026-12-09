@@ -11,6 +11,8 @@ export const targets = {
   "Desktop Ultra": { scale: 1.45, sparks: 384, shadow: 1024 },
   "Extreme Cinematic": { scale: 2, sparks: 768, shadow: 2048 },
 };
+export const weatherModes = ["Dry", "Rain", "Storm"] as const;
+export type Weather = (typeof weatherModes)[number];
 const mobile = matchMedia("(pointer:coarse)").matches;
 const defaults = {
   preset: (mobile ? "Mobile Ultra" : "Desktop Ultra") as Preset,
@@ -19,6 +21,7 @@ const defaults = {
   sensitivity: 1,
   reflections: true,
   fog: true,
+  weather: "Rain" as Weather,
   bloom: true,
   gi: false,
   ao: false,
@@ -39,6 +42,8 @@ try {
     JSON.parse(localStorage.getItem("duke.settings") || "{}"),
   );
   if (!presets.includes(settings.preset)) settings.preset = defaults.preset;
+  if (!weatherModes.includes(settings.weather))
+    settings.weather = defaults.weather;
 } catch {}
 export function persist() {
   localStorage.setItem("duke.settings", JSON.stringify(settings));

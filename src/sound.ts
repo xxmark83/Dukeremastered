@@ -2,6 +2,7 @@ import { settings } from "./settings";
 let ctx: AudioContext | undefined,
   bus: GainNode | undefined,
   wind: AudioBufferSourceNode | undefined;
+let weatherGain: GainNode | undefined;
 let reverb: ConvolverNode | undefined,
   wet: GainNode | undefined,
   inside = false;
@@ -9,6 +10,7 @@ export function acoustics(indoor: boolean) {
   if (ctx && wet && inside !== indoor) {
     inside = indoor;
     wet.gain.setTargetAtTime(indoor ? 0.3 : 0.055, ctx.currentTime, 0.25);
+    weatherGain?.gain.setTargetAtTime(ambienceLevel(), ctx.currentTime, 0.25);
   }
 }
 export function unlock() {
@@ -52,19 +54,35 @@ function noise(seconds: number) {
   n.buffer = b;
   return n;
 }
+function ambienceLevel() {
+  const outdoors =
+    settings.weather === "Storm"
+      ? 0.108
+      : settings.weather === "Rain"
+        ? 0.073
+        : 0.039;
+  return outdoors * (inside ? 0.34 : 1);
+}
 export function ambience(on: boolean) {
   if (wind) {
+    const previous = wind;
+    const previousGain = weatherGain;
+    previous.onended = () => {
+      previous.disconnect();
+      previousGain?.disconnect();
+    };
     wind.stop();
     wind = undefined;
+    weatherGain = undefined;
   }
   if (!on || !ctx || !bus) return;
   wind = noise(2);
   wind.loop = true;
   const f = ctx.createBiquadFilter();
   f.type = "lowpass";
-  f.frequency.value = 290;
-  const g = ctx.createGain();
-  g.gain.value = 0.055;
+  f.frequency.value = settings.weather === "Dry" ? 280 : 1150;
+  const g = (weatherGain = ctx.createGain());
+  g.gain.value = ambienceLevel();
   wind.connect(f).connect(g).connect(bus);
   wind.start();
 }
