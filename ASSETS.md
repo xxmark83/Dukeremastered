@@ -11,6 +11,7 @@ This is an independent, noncommercial browser project. Duke Nukem, the original 
 | Façade and four-material atlas | ImageGen textures generated for this implementation | WebP textures with a mipmapped ETC1S KTX2 façade. The WebP façade is the decompression fallback. `scripts/surfaces.py` derives the packed roughness, ambient occlusion and height channels from the atlas. |
 | Trooper and service pistol | Programmatically authored geometry in world.ts and scripts/models.mjs | Generated project-specific GLBs. The trooper uses skin weights and a four-bone skeleton. |
 | Street, theater, vegetation, vehicles, launcher, casing, posters, grime and signs | Procedural geometry, text, textures and meshes in the project | Project-specific assets. |
+| Boulevard security droid | Original articulated geometry in src/sentinel.ts | Project-specific model and animation. |
 | Encounter audio | Web Audio noise buffers, filters, oscillators and generated stereo impulse response | Generated on-device. Original campaign audio comes from the user's archive via EDuke32. |
 | Three.js | npm three 0.187.0 | MIT. See public/licenses/three.txt. |
 | Basis transcoder | Distributed with Three.js from Binomial Basis Universal | Apache 2.0. See public/licenses/basis-apache-2.txt and public/basis/README.md. |

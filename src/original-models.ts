@@ -12,7 +12,11 @@ async function unpack(path: string) {
       nm = new Matrix3().getNormalMatrix(world),
       p = new Vector3(),
       n = new Vector3();
-    const flash = o.name === "MuzzleFlash";
+    let part = o.name === "MuzzleFlash" ? 8 : 0;
+    for (let parent = o.parent; parent; parent = parent.parent) {
+      if (parent.name === "Slide") part = 9;
+      if (parent.name === "SupportHand") part = 10;
+    }
     const indices = g.index;
     for (let i = 0; i < (indices?.count ?? g.attributes.position.count); i++) {
       const j = indices?.getX(i) ?? i;
@@ -32,7 +36,7 @@ async function unpack(path: string) {
         mat.color.b,
         mat.metalness,
         mat.roughness,
-        flash ? 8 : (g.attributes.skinIndex?.getX(j) ?? 0),
+        part || (g.attributes.skinIndex?.getX(j) ?? 0),
       );
     }
   });
@@ -49,9 +53,11 @@ let cf=cos(a.pose.w);let sf=sin(a.pose.w);let world=a.pose.xyz+vec3f(p.z*cf-p.x*
 o.p=vec4f(dot(v.xy,vec2f(-f.y,f.x))*u.lens.x,-v.z*u.lens.y+d*u.lens.z,d-.014,d);
 o.n=vec3f(a.n.z*cf-a.n.x*sf,a.n.z*sf+a.n.x*cf,-a.n.y);o.c=a.c;o.pos=world;o.m=a.m;o.gun=0.;return o;}
 @vertex fn pistol(a:In)->V{var o:V;var p=a.p;let kick=a.pose.x;let recoil=select(0.,max(0.,1.-kick/5.),kick>0.&&kick<6.);
-let reload=select(0.,sin(clamp((kick-5.)/20.,0.,1.)*3.14159),kick>5.);let rot=.21;
-let x=p.x*cos(rot)+p.z*sin(rot);let z=p.z*cos(rot)-p.x*sin(rot);let y=p.y+(-z)*recoil*.22;
-p=vec3f(x*.83+.205+a.pose.y*.001,(y*.83-.23-reload*.12)+(a.pose.z-70.)*.002,z*.83-.55+recoil*.04);
+let reload=select(0.,sin(clamp((kick-5.)/20.,0.,1.)*3.14159),kick>5.);let aimBlend=a.pose.w;let rot=.21*(1.-aimBlend);
+if(a.m.z==9.){p.z+=.075*recoil;}
+if(a.m.z==10.){p.y-=.13*reload;p.x-=.04*reload;}
+let x=p.x*cos(rot)+p.z*sin(rot);let z=p.z*cos(rot)-p.x*sin(rot);let y=p.y+(-z)*recoil*mix(.19,.08,aimBlend);
+p=vec3f(x*.83+.205*(1.-aimBlend)+a.pose.y*.001*(1.-aimBlend),(y*.83-mix(.23,.145,aimBlend)-reload*.12)+(a.pose.z-70.)*.002,z*.83-.55+recoil*.04);
 let d=-p.z;o.p=vec4f(p.x*1.52*u.fx.w/u.fx.z,p.y*1.52,.001*d-.00005,d);if(a.m.z==8.&&recoil==0.){o.p=vec4f(2,2,2,1);}
 o.c=a.c;o.n=vec3f(a.n.x*cos(rot)+a.n.z*sin(rot),a.n.y,a.n.z*cos(rot)-a.n.x*sin(rot));o.m=a.m;o.pos=p;o.gun=1.;return o;}
 @fragment fn shade(a:V)->@location(0) vec4f{let uv=a.p.xy/u.fx.zw;let dims=textureDimensions(mask);
@@ -127,13 +133,13 @@ export async function makeModels(
           values as Float32Array<ArrayBuffer>,
         );
     },
-    pistol(kick: number, x: number, y: number) {
+    pistol(kick: number, x: number, y: number, precision: boolean) {
       show = kick >= 0;
       if (show)
         device.queue.writeBuffer(
           hand,
           0,
-          new Float32Array([kick, x, y, 0, 0, 0, 0, 0]),
+          new Float32Array([kick, x, y, Number(precision), 0, 0, 0, 0]),
         );
     },
     draw(pass: GPURenderPassEncoder) {

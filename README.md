@@ -51,6 +51,8 @@ Source and component terms are in [ASSETS.md](ASSETS.md). To rebuild the engine,
 
 The boulevard is a newly authored combat encounter. It has a walk-in theater, sliding door, shattering windows, destructible barrels, pistol and rocket combat, a hidden cache, enemy projectiles, death and victory conditions. It uses its own simulation.
 
+The first defender is an original articulated security droid. A rising charge tone, raised weapon and amber emitter signal its next shot. Damage bends the upper body away from the contact side. Warm marquee light and a cooler street light outline its armor. The pistol uses independent slide and support-hand assemblies, a reduced recoil profile while aiming and audible ejected casings in the Boulevard. The native campaign renderer animates the same pistol model using EDuke32 weapon state.
+
 Three.js WebGPURenderer runs the scene through TSL materials and post-processing. Features include ACES tone mapping, PBR, image-based lighting, a live street reflection pass, transmissive glass, dynamic shadows, GPU spark integration, ray-marched fire and smoke, shell casings, localized impact marks, explosions, camera shake, synthesized audio and indoor reverberation. Settings expose temporal AA, indirect light, ambient occlusion, motion blur, depth of field, bloom and diagnostics. Expensive post effects are opt-in.
 
 Four presets vary render scale, shadow resolution and particle pool size. Render scale responds to measured frame time. Fixed geometry is merged by material. Texture workers transcode the KTX2 façade on supported GPUs. Diagnostics report application frame time and GPU duration when timestamp queries are available. The glTF model generation command is `npm run assets:models`.

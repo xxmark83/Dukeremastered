@@ -341,7 +341,8 @@ export function createWorld(
   }
   box(staticRoot, 13.2, 9, 5, 1.9, 8, 0.6, black);
   lamp("CINEMA", "#430e15", "#ff573f", 13.2, 9, 5.33, 1.83, 7.9, 0, true);
-  point(11, 4.5, 6, 0xff6136, 125, 24);
+  point(10.5, 3.65, 5.2, 0xff853c, 148, 23);
+  point(-4.2, 2.9, 10.1, 0x61baf2, 46, 11);
   point(20, 2, 2, 0x24dbe8, 75, 15);
   point(-11, 4, -18, 0x00b2ea, 120, 23);
   point(-9, 5, 22, 0xff9a54, 100, 24);
@@ -695,11 +696,15 @@ export function alien() {
 }
 export function weapon() {
   const g = new T.Group(),
-    body = material(0x52565a, 0.68, 0.36),
-    slide = material(0x8e9397, 0.72, 0.28),
+    body = material(0x38414a, 0.53, 0.49),
+    slide = material(0x596573, 0.72, 0.34),
     rubber = material(0x393932, 0.11, 0.72),
     trim = material(0xb69b60, 0.6, 0.34),
-    dark = material(0x202426, 0.4, 0.46);
+    dark = material(0x171d24, 0.4, 0.46),
+    stitching = material(0x7d7770, 0, 0.94);
+  const slideAssembly = new T.Group();
+  slideAssembly.name = "Slide";
+  g.add(slideAssembly);
   function bevel(
     x: number,
     y: number,
@@ -718,22 +723,31 @@ export function weapon() {
   bevel(0, -0.075, 0.045, 0.128, 0.26, 0.149, 0.025, rubber).rotation.x = -0.26;
   bevel(0, 0.044, -0.12, 0.148, 0.11, 0.49, 0.018, body);
   bevel(0, 0.105, -0.134, 0.14, 0.106, 0.515, 0.018, slide);
-  bevel(0, 0.16, -0.15, 0.082, 0.009, 0.42, 0.003, body);
-  bevel(0.064, 0.105, -0.09, 0.018, 0.056, 0.13, 0.004, dark);
-  for (let i = 0; i < 9; i++)
-    for (const side of [-1, 1])
+  bevel(0, 0.16, -0.15, 0.082, 0.008, 0.42, 0.003, body);
+  bevel(0.071, 0.119, -0.16, 0.009, 0.034, 0.103, 0.004, dark);
+  bevel(0.076, 0.107, -0.16, 0.004, 0.007, 0.061, 0.002, trim);
+  for (const side of [-1, 1]) {
+    bevel(side * 0.069, 0.079, -0.181, 0.009, 0.007, 0.32, 0.002, dark);
+    for (let i = 0; i < 9; i++) {
       bevel(
-        side * 0.069,
-        0.104,
-        0.09 - i * 0.013,
-        0.006,
-        0.071,
-        0.004,
+        side * 0.071,
+        0.112,
+        0.09 - i * 0.014,
+        0.005,
+        0.056,
+        0.005,
         0.001,
         dark,
-      ).rotation.x = -0.27;
-  for (let i = 0; i < 3; i++)
-    bevel(0, 0.158, -0.23 - i * 0.04, 0.07, 0.009, 0.014, 0.003, dark);
+      ).rotation.x = -0.25;
+    }
+  }
+  bevel(0, 0.171, -0.36, 0.018, 0.028, 0.027, 0.003, body);
+  bevel(0, 0.184, -0.36, 0.009, 0.007, 0.009, 0.002, trim);
+  for (const side of [-1, 1]) {
+    bevel(side * 0.041, 0.17, 0.086, 0.022, 0.03, 0.027, 0.003, body);
+    oval(g, side * 0.041, 0.175, 0.1, 0.005, 0.005, 0.002, trim);
+  }
+  for (const part of [...g.children].slice(3)) slideAssembly.add(part);
   const barrel = new T.Mesh(
     new T.CylinderGeometry(0.042, 0.042, 0.08, 24),
     body,
@@ -741,11 +755,6 @@ export function weapon() {
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.103, -0.414);
   g.add(barrel);
-  bevel(0, 0.171, -0.36, 0.018, 0.028, 0.027, 0.003, trim);
-  for (const s of [-1, 1]) {
-    bevel(s * 0.042, 0.173, 0.088, 0.022, 0.032, 0.03, 0.003, body);
-    oval(g, s * 0.042, 0.178, 0.105, 0.006, 0.006, 0.002, trim);
-  }
   bevel(0, 0.15, 0.13, 0.045, 0.048, 0.045, 0.008, dark);
   bevel(0, -0.087, -0.085, 0.057, 0.024, 0.13, 0.009, body);
   bevel(0, -0.042, -0.145, 0.05, 0.093, 0.027, 0.009, body);
@@ -766,6 +775,50 @@ export function weapon() {
   oval(g, 0.063, -0.164, 0.28, 0.097, 0.097, 0.24, rubber);
   const cuff = bevel(0.051, -0.169, 0.22, 0.186, 0.155, 0.052, 0.025, body);
   cuff.rotation.z = 0.13;
+  const supportHand = new T.Group();
+  supportHand.name = "SupportHand";
+  g.add(supportHand);
+  const gripStart = g.children.length;
+  oval(g, -0.058, -0.155, 0.07, 0.043, 0.075, 0.082, rubber);
+  oval(g, -0.105, -0.188, 0.15, 0.059, 0.069, 0.119, rubber).rotation.y = -0.32;
+  oval(g, -0.128, -0.209, 0.24, 0.062, 0.07, 0.19, rubber).rotation.y = -0.26;
+  for (let i = 0; i < 4; i++) {
+    const finger = oval(
+      g,
+      -0.037 + i * 0.004,
+      -0.128 - i * 0.029,
+      0.028 + i * 0.009,
+      0.046,
+      0.014,
+      0.038,
+      rubber,
+    );
+    finger.rotation.z = 0.21;
+    bevel(
+      -0.055,
+      -0.119 - i * 0.029,
+      0.056 + i * 0.009,
+      0.018,
+      0.004,
+      0.014,
+      0.002,
+      stitching,
+    );
+  }
+  bevel(-0.116, -0.202, 0.21, 0.099, 0.108, 0.032, 0.018, body).rotation.z =
+    -0.22;
+  for (const part of g.children.slice(gripStart)) supportHand.add(part);
+  for (let i = 0; i < 4; i++)
+    bevel(
+      0.064,
+      -0.085 - i * 0.026,
+      0.109,
+      0.006,
+      0.003,
+      0.026,
+      0.001,
+      stitching,
+    );
   const flash = new T.Mesh(new T.OctahedronGeometry(0.13), glow(0xffc15c, 5));
   flash.position.set(0, 0.1, -0.5);
   flash.scale.set(0.55, 0.55, 2.5);

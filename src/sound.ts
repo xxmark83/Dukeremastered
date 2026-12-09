@@ -69,7 +69,17 @@ export function ambience(on: boolean) {
   wind.start();
 }
 export function sfx(
-  kind: "shot" | "boom" | "step" | "ui" | "hit" | "glass" | "reload",
+  kind:
+    | "shot"
+    | "boom"
+    | "step"
+    | "ui"
+    | "hit"
+    | "glass"
+    | "reload"
+    | "charge"
+    | "armor"
+    | "case",
   pan = 0,
   dist = 0,
 ) {
@@ -79,6 +89,8 @@ export function sfx(
   p.pan.value = Math.max(-1, Math.min(1, pan));
   p.connect(bus);
   if (reverb) p.connect(reverb);
+  const tonal =
+    kind === "boom" || kind === "shot" || kind === "ui" || kind === "charge";
   const spec = {
       shot: [0.14, 1550, 0.8],
       boom: [0.88, 880, 1],
@@ -87,6 +99,9 @@ export function sfx(
       hit: [0.13, 400, 0.35],
       glass: [0.44, 4900, 0.39],
       reload: [0.1, 2400, 0.2],
+      charge: [0.39, 820, 0.2],
+      armor: [0.17, 3750, 0.35],
+      case: [0.065, 4300, 0.115],
     }[kind],
     [d, f, v] = spec;
   const n = noise(d),
@@ -103,15 +118,25 @@ export function sfx(
     n.disconnect();
     filter.disconnect();
     g.disconnect();
+    if (!tonal) p.disconnect();
   };
-  if (kind === "boom" || kind === "shot" || kind === "ui") {
+  if (tonal) {
     const o = ctx.createOscillator(),
       e = ctx.createGain();
     o.frequency.setValueAtTime(
-      kind === "ui" ? 400 : kind === "boom" ? 101 : 185,
+      kind === "charge"
+        ? 250
+        : kind === "ui"
+          ? 400
+          : kind === "boom"
+            ? 101
+            : 185,
       t,
     );
-    o.frequency.exponentialRampToValueAtTime(kind === "ui" ? 570 : 31, t + d);
+    o.frequency.exponentialRampToValueAtTime(
+      kind === "charge" ? 1040 : kind === "ui" ? 570 : 31,
+      t + d,
+    );
     e.gain.setValueAtTime((v * 0.6) / (1 + 0.08 * dist), t);
     e.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(e).connect(p);
@@ -120,6 +145,7 @@ export function sfx(
     o.onended = () => {
       o.disconnect();
       e.disconnect();
+      p.disconnect();
     };
   }
 }

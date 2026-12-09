@@ -1,3 +1,4 @@
+import { createSentinel } from "./sentinel";
 import { mountTouch } from "./touch";
 import * as T from "three/webgpu";
 import { ssgi } from "three/addons/tsl/display/SSGINode.js";
@@ -134,6 +135,8 @@ export async function play(
   const gun = {
     g: pistol.scene,
     flash: pistol.scene.getObjectByName("MuzzleFlash")!,
+    slide: pistol.scene.getObjectByName("Slide")!,
+    support: pistol.scene.getObjectByName("SupportHand")!,
   };
   camera.add(gun.g);
   gun.g.position.set(0.24, -0.24, -0.56);
@@ -165,18 +168,31 @@ export async function play(
     [6, -29],
     [19, 2],
   ].map(([x, z], i) => {
-    const g = cloneRig(trooper.scene);
+    const sentinel = i === 0 ? createSentinel() : undefined;
+    const g = sentinel?.g ?? cloneRig(trooper.scene);
     const a = {
       g,
-      legs: [g.getObjectByName("LegL")!, g.getObjectByName("LegR")!],
-      head: g.getObjectByName("Head")!,
+      legs: sentinel?.legs ?? [
+        g.getObjectByName("LegL")!,
+        g.getObjectByName("LegR")!,
+      ],
+      head: sentinel?.head ?? g.getObjectByName("Head")!,
     };
     a.g.position.set(x, 0, z);
     scene.add(a.g);
     a.g.traverse((m) => {
       if (m instanceof T.Mesh) m.castShadow = true;
     });
-    return { ...a, hp: 3, cool: 2 + i * 0.4, death: 0 };
+    return {
+      ...a,
+      sentinel,
+      hp: 3,
+      cool: 2 + i * 0.4,
+      death: 0,
+      impact: 0,
+      hitSide: 0,
+      windingUp: false,
+    };
   });
   const pipe = new T.RenderPipeline(renderer),
     mainPass = pass(scene, camera);
@@ -429,10 +445,17 @@ export async function play(
     if (kills() === 5 && camera.position.distanceTo(world.exit.position) < 3.3)
       end("win");
   }
-  function damage(e: (typeof enemies)[number], v: number) {
+  function damage(e: (typeof enemies)[number], v: number, at?: T.Vector3) {
     if (e.hp <= 0) return;
     e.hp -= v;
-    e.g.scale.y = 0.91;
+    e.impact = 0.22;
+    if (at)
+      e.hitSide =
+        Math.sign(
+          (at.x - e.g.position.x) * Math.cos(e.g.rotation.y) -
+            (at.z - e.g.position.z) * Math.sin(e.g.rotation.y),
+        ) || 1;
+    else e.hitSide = 1;
     if (e.hp <= 0) {
       e.death = 0.65;
       sfx("hit");
@@ -514,6 +537,7 @@ export async function play(
     shot = 0.24;
     sfx("shot");
     camera.updateMatrixWorld();
+    ray.far = Infinity;
     ray.setFromCamera(new T.Vector2(), camera);
     const targets: T.Object3D[] = [
       world.door,
@@ -529,7 +553,8 @@ export async function play(
     if (hit) {
       const e = enemies.find((e) => e.g.getObjectById(hit.object.id));
       if (e) {
-        damage(e, 1);
+        damage(e, 1, hit.point);
+        sfx("armor", Math.sin(e.g.rotation.y - yaw), hit.distance);
         fx.burst(hit.point, false);
       } else if (world.barrels.some((b) => b.getObjectById(hit.object.id))) {
         const barrel = world.barrels.find((b) =>
@@ -722,10 +747,15 @@ export async function play(
       c.mesh.position.addScaledVector(c.v, dt);
       if (c.mesh.position.y < 0.03) {
         c.mesh.position.y = 0.03;
+        if (c.v.y < -1.5)
+          sfx("case", 0.45, camera.position.distanceTo(c.mesh.position));
         c.v.y = Math.abs(c.v.y) * 0.3;
+        c.v.x *= 0.48;
+        c.v.z *= 0.48;
       }
-      c.mesh.rotation.x += dt * 8;
-      c.mesh.rotation.z += dt * 4;
+      const spin = Math.min(1, c.v.length());
+      c.mesh.rotation.x += dt * 8 * spin;
+      c.mesh.rotation.z += dt * 4 * spin;
       c.mesh.visible = c.life > 0;
     }
     for (let i = rockets.length - 1; i >= 0; i--) {
@@ -823,32 +853,67 @@ export async function play(
     camera.position.y =
       1.68 - stance * 0.68 + height + Math.sin(step * 2) * 0.025 * moving;
     if (held || touchFire || pad?.buttons[7]?.pressed) shoot();
-    gun.flash.visible = shot > 0.18;
+    const firing = !usingLauncher && shot > 0.18;
+    const recoil = !usingLauncher ? shot / 0.24 : 0;
+    const reloading = reload > 0 ? Math.sin(Math.PI * (1 - reload / 1.05)) : 0;
+    gun.flash.visible = firing;
+    gun.slide.position.z =
+      0.073 * Math.max(0, 1 - (0.24 - shot) / 0.064) * Number(firing);
+    gun.support.position.set(
+      -0.038 * reloading,
+      -0.13 * reloading,
+      0.035 * reloading,
+    );
+    gun.support.rotation.x = -0.52 * reloading;
     fill.intensity = gun.flash.visible ? 45 : 0;
-    gun.g.rotation.x =
-      shot * 0.97 -
-      (reload > 0 ? 0.6 * Math.sin((reload / 1.05) * Math.PI) : 0);
-    gun.g.position.z = -0.56 + shot * 0.3;
+    gun.g.rotation.x = recoil * (0.21 - 0.12 * ads) - 0.59 * reloading;
+    gun.g.position.z = -0.56 + recoil * (0.064 - 0.031 * ads);
     gun.g.rotation.y = 0.23 * (1 - ads);
-    gun.g.rotation.z = -0.055 * (1 - ads);
+    gun.g.rotation.z = -0.055 * (1 - ads) + 0.24 * reloading;
     launcher.position.x = 0.27 - 0.2 * ads;
     gun.g.position.x = 0.24 * (1 - ads) + Math.cos(step) * 0.013 * moving;
-    gun.g.position.y = -0.24 + 0.086 * ads + Math.sin(step) * 0.011 * moving;
+    gun.g.position.y = -0.24 + 0.087 * ads + Math.sin(step) * 0.011 * moving;
     for (const [i, e] of enemies.entries()) {
       if (e.hp <= 0) {
         if (e.death > 0) {
           e.death -= dt;
-          e.g.rotation.z = Math.min(1.48, e.g.rotation.z + dt * 2.8);
+          e.g.rotation.z =
+            e.hitSide * Math.min(1.48, Math.abs(e.g.rotation.z) + dt * 2.8);
+          if (e.sentinel) e.sentinel.warning.visible = false;
           e.g.position.y = Math.max(-0.51, e.g.position.y - dt);
         }
         continue;
       }
       e.head.rotation.y = Math.sin(elapsed * 2 + i) * 0.095;
-      e.g.scale.y = Math.min(1, e.g.scale.y + dt);
+      e.impact = Math.max(0, e.impact - dt);
+      const reaction = Math.sin((Math.PI * e.impact) / 0.22);
+      const torso = e.sentinel?.upper ?? e.g;
+      torso.rotation.z = 0.23 * reaction * e.hitSide;
       const dx = camera.position.x - e.g.position.x,
         dz = camera.position.z - e.g.position.z,
         dist = Math.hypot(dx, dz);
       if (dist > 31) continue;
+      if (e.sentinel) {
+        const warning = dist < 24 && e.cool <= 0.54;
+        if (warning && !e.windingUp)
+          sfx("charge", Math.sin(e.g.rotation.y - yaw), dist);
+        e.windingUp = warning;
+        e.sentinel.warning.visible = warning;
+        const aim = warning ? Math.max(0, 1 - e.cool / 0.54) : 0;
+        e.sentinel.arms[0].rotation.x = T.MathUtils.damp(
+          e.sentinel.arms[0].rotation.x,
+          -1.47 * aim,
+          16,
+          dt,
+        );
+        e.sentinel.arms[1].rotation.x = T.MathUtils.damp(
+          e.sentinel.arms[1].rotation.x,
+          -0.55 * aim,
+          16,
+          dt,
+        );
+        e.sentinel.upper.rotation.x = -0.11 * aim + 0.23 * reaction;
+      }
       e.g.rotation.y = Math.atan2(dx, dz);
       if (dist > 5)
         move(e.g.position, (dx / dist) * dt * 1.25, (dz / dist) * dt * 1.25);
@@ -859,7 +924,9 @@ export async function play(
       e.cool -= dt;
       if (e.cool < 0 && dist < 24) {
         e.cool = 2.1 + i * 0.24;
-        const p = e.g.position.clone().add(vec(0, 1.4, 0)),
+        const p =
+            e.sentinel?.warning.getWorldPosition(new T.Vector3()) ??
+            e.g.position.clone().add(vec(0, 1.4, 0)),
           b = new T.Mesh(bolt, tracer);
         b.position.copy(p);
         scene.add(b);

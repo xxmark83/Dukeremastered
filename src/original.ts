@@ -103,7 +103,10 @@ async function boot() {
     initialLevel: level,
     modernActors: !!renderer,
     onActors: renderer?.actors,
-    onPistol: renderer?.pistol,
+    onPistol:
+      renderer &&
+      ((kick, x, y) =>
+        renderer.pistol(kick, x, y, !!window.Module.touchPrecision)),
     canvas: src,
     arguments: ["-nosetup", "-nologo", "-v1", "-l" + level, "-s2"],
     FS: undefined as unknown as FS,

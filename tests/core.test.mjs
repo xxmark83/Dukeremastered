@@ -110,6 +110,12 @@ test("binary assets are valid WASM, GLB and KTX2 files", async () => {
     assert.equal(glb.readUInt32LE(8), glb.length);
     const doc = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
     if (name === "trooper") assert.equal(doc.skins[0].joints.length, 4);
+    if (name === "pistol") {
+      const nodes = new Map(doc.nodes.map((node) => [node.name, node]));
+      assert.ok(nodes.get("Slide")?.children?.length);
+      assert.ok(nodes.get("SupportHand")?.children?.length);
+      assert.ok(nodes.has("MuzzleFlash"));
+    }
   }
   assert.equal(
     (await readFile("public/art/facade.ktx2")).subarray(0, 7).toString("hex"),
