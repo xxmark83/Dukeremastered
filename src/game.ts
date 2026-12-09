@@ -1,10 +1,10 @@
+import { createStreetPhysics, type StreetSave } from "./street-physics";
 import {
-  createTexturedSentinel,
+  rigBoulevardEnemy,
   fitSidearm,
   loadBoulevardModels,
 } from "./boulevard-models";
 import { createWeather } from "./weather";
-import { createSentinel } from "./sentinel";
 import { mountTouch } from "./touch";
 import * as T from "three/webgpu";
 import { ssgi } from "three/addons/tsl/display/SSGINode.js";
@@ -50,6 +50,7 @@ export type Saved = {
   relayHealth?: number;
   finale?: "defend" | "exit";
   secret?: boolean;
+  street?: StreetSave;
   x: number;
   z: number;
   yaw: number;
@@ -122,17 +123,15 @@ export async function play(
     compressed = new KTX2Loader()
       .setTranscoderPath("/basis/")
       .detectSupport(renderer);
-  const [facade, env, pistol, trooper, panorama, boulevardModels] =
-    await Promise.all([
-      compressed
-        .loadAsync("/art/facade.ktx2")
-        .catch(() => loader.loadAsync("/art/facade.webp")),
-      loader.loadAsync("/art/hollywood.webp"),
-      models.loadAsync("/models/pistol.glb"),
-      models.loadAsync("/models/trooper.glb"),
-      loader.loadAsync("/art/skyline.webp"),
-      loadBoulevardModels(models),
-    ]);
+  const [facade, env, pistol, panorama, boulevardModels] = await Promise.all([
+    compressed
+      .loadAsync("/art/facade.ktx2")
+      .catch(() => loader.loadAsync("/art/facade.webp")),
+    loader.loadAsync("/art/hollywood.webp"),
+    models.loadAsync("/models/pistol.glb"),
+    loader.loadAsync("/art/skyline.webp"),
+    loadBoulevardModels(models),
+  ]);
   panorama.colorSpace = T.SRGBColorSpace;
   panorama.mapping = T.EquirectangularReflectionMapping;
   scene.background = panorama;
@@ -148,6 +147,11 @@ export async function play(
     facade,
     settings.weather,
     boulevardModels,
+  );
+  const street = createStreetPhysics(
+    scene,
+    settings.weather !== "Dry",
+    saved?.street,
   );
   const weather = createWeather(
     scene,
@@ -212,6 +216,16 @@ export async function play(
   scout.add(search);
   scene.add(search.target);
   scout.visible = false;
+  const pursuer =
+    boulevardModels.pursuer &&
+    rigBoulevardEnemy(boulevardModels.pursuer, 2.18, false);
+  const warden =
+    boulevardModels.warden &&
+    rigBoulevardEnemy(boulevardModels.warden, 2.36, true);
+  if (!pursuer || !warden)
+    throw new Error(
+      "The new enemy models could not load. Reopen the game online.",
+    );
   const enemies = [
     [-2, 11],
     [7, -6],
@@ -221,31 +235,20 @@ export async function play(
     [18, -0.95],
     [19, 5.2],
   ].map(([x, z], i) => {
-    const sentinel =
-      i === 0
-        ? (boulevardModels.sentinel &&
-            createTexturedSentinel(boulevardModels.sentinel)) ||
-          createSentinel()
-        : undefined;
-    const g = sentinel?.g ?? cloneRig(trooper.scene);
-    const a = {
-      g,
-      legs: sentinel?.legs ?? [
-        g.getObjectByName("LegL")!,
-        g.getObjectByName("LegR")!,
-      ],
-      head: sentinel?.head ?? g.getObjectByName("Head")!,
-    };
-    a.g.position.set(x, 0, z);
-    if (sentinel) a.g.rotation.y = -Math.PI / 2;
-    a.g.visible = i < 5;
-    scene.add(a.g);
-    a.g.traverse((m) => {
-      if (m instanceof T.Mesh) m.castShadow = true;
-    });
+    const isScout = i === 0;
+    const g = cloneRig(isScout || i === 2 || i === 5 ? pursuer : warden);
+    g.position.set(x, 0, z);
+    if (isScout) g.rotation.y = -Math.PI / 2;
+    g.visible = i < 5;
+    scene.add(g);
     return {
-      ...a,
-      sentinel,
+      g,
+      isScout,
+      legs: [g.getObjectByName("LegL")!, g.getObjectByName("LegR")!],
+      arms: [g.getObjectByName("ArmL")!, g.getObjectByName("ArmR")!],
+      head: g.getObjectByName("Head")!,
+      upper: g.getObjectByName("Torso")!,
+      warning: g.getObjectByName("Charge")!,
       hp: i < 5 ? 3 : 0,
       cool: 2 + i * 0.4,
       death: 0,
@@ -483,7 +486,7 @@ export async function play(
       Math.abs(z - bounds.z) < bounds.d / 2 + r
     );
   }
-  function collide(x: number, z: number, r = 0.35) {
+  function collideWorld(x: number, z: number, r = 0.35) {
     return (
       Math.abs(x) > 24 ||
       Math.abs(z) > 47 ||
@@ -508,6 +511,9 @@ export async function play(
           Math.abs(z - b.position.z) < 1.2 + r,
       )
     );
+  }
+  function collide(x: number, z: number, r = 0.35) {
+    return collideWorld(x, z, r) || street.blocked(x, z, r);
   }
   function move(p: T.Vector3, dx: number, dz: number) {
     if (!collide(p.x + dx, p.z)) p.x += dx;
@@ -617,6 +623,7 @@ export async function play(
           b.x + Math.sign(enemy.g.position.x - b.x || 1) * (b.w / 2 + 0.38);
     }
     const at = vec(11.9, 1, 2.1);
+    street.blast(at, 12.2, camera.position);
     fx.burst(at, true);
     sfx("boom", 0.2, camera.position.distanceTo(at));
     shake = 0.055;
@@ -625,6 +632,7 @@ export async function play(
     hudUpdate();
   }
   function explode(at: T.Vector3, energy: number) {
+    street.blast(at, energy, camera.position);
     const distance = camera.position.distanceTo(at);
     sfx(
       "boom",
@@ -709,6 +717,7 @@ export async function play(
       world.pieces,
       ...world.barrels,
       ...world.panes,
+      ...street.targets(),
       ...enemies.filter((e) => e.hp > 0).map((e) => e.g),
       ...scene.children.filter((o) => o instanceof T.Mesh && o.receiveShadow),
     ];
@@ -720,6 +729,10 @@ export async function play(
       const e = enemies.find((e) => e.g.getObjectById(hit.object.id));
       if (hit.object === world.relay) {
         damageRelay(1);
+      } else if (
+        street.impact(hit.object, hit.point, ray.ray.direction, camera.position)
+      ) {
+        fx.burst(hit.point, false);
       } else if (e) {
         damage(e, 1, hit.point);
         sfx("armor", Math.sin(e.g.rotation.y - yaw), hit.distance);
@@ -971,6 +984,7 @@ export async function play(
       const solid = ray.intersectObjects(
         [
           ...world.barrels.filter((b) => b.visible),
+          ...street.targets(),
           ...[
             world.relay,
             world.marquee,
@@ -1044,10 +1058,20 @@ export async function play(
       camera.updateProjectionMatrix();
     }
     stance = T.MathUtils.damp(stance, crouching ? 1 : 0, 16, dt);
+    const previousX = camera.position.x,
+      previousZ = camera.position.z;
     move(
       camera.position,
       (-Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed,
       (-Math.cos(yaw) * forward - Math.sin(yaw) * side) * speed,
+    );
+    street.tick(
+      dt,
+      camera.position,
+      camera.position.x - previousX,
+      camera.position.z - previousZ,
+      elapsed,
+      collideWorld,
     );
     height = Math.max(0, height + jump * dt);
     jump = height > 0 ? jump - 12 * dt : 0;
@@ -1100,7 +1124,7 @@ export async function play(
           e.death -= dt;
           e.g.rotation.z =
             e.hitSide * Math.min(1.48, Math.abs(e.g.rotation.z) + dt * 2.8);
-          if (e.sentinel) e.sentinel.warning.visible = false;
+          e.warning.visible = false;
           e.g.position.y = Math.max(-0.51, e.g.position.y - dt);
         }
         continue;
@@ -1108,7 +1132,7 @@ export async function play(
       e.head.rotation.y = Math.sin(elapsed * 2 + i) * 0.095;
       e.impact = Math.max(0, e.impact - dt);
       const reaction = Math.sin((Math.PI * e.impact) / 0.22);
-      const torso = e.sentinel?.upper ?? e.g;
+      const torso = e.upper;
       torso.rotation.z = 0.23 * reaction * e.hitSide;
       const dx = camera.position.x - e.g.position.x,
         dz = camera.position.z - e.g.position.z,
@@ -1133,15 +1157,15 @@ export async function play(
         Math.sin(e.g.rotation.y) * dx + Math.cos(e.g.rotation.y) * dz;
       if (
         e.lastSight &&
-        (!e.sentinel || facing > dist * 0.38 || dist < 4 || shot > 0)
+        (!e.isScout || facing > dist * 0.38 || dist < 4 || shot > 0)
       )
         e.awareness = 4;
       else e.awareness = Math.max(0, e.awareness - dt);
       const canAttack = e.lastSight && e.awareness > 0 && dist < 24;
-      if (e.sentinel) {
+      {
         const patrolBeat =
           Math.floor(elapsed * 1.7) !== Math.floor((elapsed - dt) * 1.7);
-        if (patrolBeat && dist < 15 && e.awareness === 0) {
+        if (e.isScout && patrolBeat && dist < 15 && e.awareness === 0) {
           const pan =
             (-dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(1, dist);
           sfx("case", pan, dist);
@@ -1150,21 +1174,21 @@ export async function play(
         if (warning && !e.windingUp)
           sfx("charge", Math.sin(e.g.rotation.y - yaw), dist);
         e.windingUp = warning;
-        e.sentinel.warning.visible = warning;
+        e.warning.visible = warning;
         const aim = warning ? Math.max(0, 1 - e.cool / 0.54) : 0;
-        e.sentinel.arms[0].rotation.x = T.MathUtils.damp(
-          e.sentinel.arms[0].rotation.x,
+        e.arms[0].rotation.x = T.MathUtils.damp(
+          e.arms[0].rotation.x,
           -1.47 * aim,
           16,
           dt,
         );
-        e.sentinel.arms[1].rotation.x = T.MathUtils.damp(
-          e.sentinel.arms[1].rotation.x,
+        e.arms[1].rotation.x = T.MathUtils.damp(
+          e.arms[1].rotation.x,
           -0.55 * aim,
           16,
           dt,
         );
-        e.sentinel.upper.rotation.x = -0.11 * aim + 0.23 * reaction;
+        e.upper.rotation.x = -0.11 * aim + 0.23 * reaction;
       }
       let goalX = camera.position.x,
         goalZ = camera.position.z;
@@ -1181,7 +1205,7 @@ export async function play(
         goalZ = i % 2 ? -4.6 : 8.6;
         speed = 2.05;
         stop = 0.45;
-      } else if (e.sentinel && e.awareness === 0) {
+      } else if (e.isScout && e.awareness === 0) {
         goalX = -2.7 + Math.sin(elapsed * 0.44) * 2.1;
         goalZ = 8.9 + Math.cos(elapsed * 0.44) * 2.1;
         speed = 0.8;
@@ -1204,9 +1228,7 @@ export async function play(
       e.cool -= dt;
       if (e.cool < 0 && canAttack) {
         e.cool = 2.1 + i * 0.24;
-        const p =
-            e.sentinel?.warning.getWorldPosition(new T.Vector3()) ??
-            e.g.position.clone().add(vec(0, 1.4, 0)),
+        const p = e.warning.getWorldPosition(new T.Vector3()),
           b = new T.Mesh(bolt, tracer);
         b.position.copy(p);
         scene.add(b);
@@ -1279,6 +1301,7 @@ export async function play(
       relayHealth,
       finale: finale ?? undefined,
       secret,
+      street: street.save(),
       x: camera.position.x,
       z: camera.position.z,
       yaw,

@@ -15,7 +15,6 @@ type Module = {
   readTouch?: (out: Float32Array) => void;
   initialLevel: number;
   modernActors?: boolean;
-  onActors?: (v: Float32Array) => void;
   onPistol?: (k: number, x: number, y: number) => void;
   canvas: HTMLCanvasElement;
   arguments: string[];
@@ -102,7 +101,6 @@ async function boot() {
     usesTouchHUD: matchMedia("(pointer:coarse)").matches,
     initialLevel: level,
     modernActors: !!renderer,
-    onActors: renderer?.actors,
     onPistol:
       renderer &&
       ((kick, x, y) =>

@@ -197,7 +197,6 @@ export async function originalRenderer(
     shot = 0;
   const params = new Float32Array(12);
   return {
-    actors: models.actors,
     pistol: models.pistol,
     emitters(values: Float32Array) {
       lightData.fill(0);

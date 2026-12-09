@@ -104,12 +104,11 @@ test("open portals omit shared walls and invisible sectors emit no triangles", (
 test("binary assets are valid WASM, GLB and KTX2 files", async () => {
   const wasm = await readFile("public/engine/eduke32.wasm");
   assert.ok(WebAssembly.validate(wasm));
-  for (const name of ["pistol", "trooper"]) {
+  for (const name of ["pistol"]) {
     const glb = await readFile("public/models/" + name + ".glb");
     assert.equal(glb.toString("ascii", 0, 4), "glTF");
     assert.equal(glb.readUInt32LE(8), glb.length);
     const doc = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
-    if (name === "trooper") assert.equal(doc.skins[0].joints.length, 4);
     if (name === "pistol") {
       const nodes = new Map(doc.nodes.map((node) => [node.name, node]));
       assert.ok(nodes.get("Slide")?.children?.length);
@@ -123,7 +122,14 @@ test("binary assets are valid WASM, GLB and KTX2 files", async () => {
   );
 });
 test("textured Boulevard models fit the offline asset budget", async () => {
-  const names = ["sentinel", "sidearm", "sedan", "energy-crate", "cinema-sign"];
+  const names = [
+    "pursuer",
+    "warden",
+    "sidearm",
+    "sedan",
+    "energy-crate",
+    "cinema-sign",
+  ];
   let bytes = 0;
   for (const name of names) {
     const glb = await readFile("public/models/boulevard/" + name + ".glb");
@@ -141,7 +147,7 @@ test("textured Boulevard models fit the offline asset budget", async () => {
       name,
     );
   }
-  assert.ok(bytes < 8 * 1024 * 1024, "Keep the five game models below 8 MiB");
+  assert.ok(bytes < 8 * 1024 * 1024, "Keep the six game models below 8 MiB");
 });
 test("public assets exclude original game archives and maps", async () => {
   const entries = await readdir("public", { recursive: true });

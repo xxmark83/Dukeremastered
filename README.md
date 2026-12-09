@@ -4,7 +4,7 @@ A playable browser vertical slice with a native WebGPU presentation path, an EDu
 
 ## Play
 
-Select **New Game → Play Boulevard Encounter** to enter the standalone scene immediately. Clear five troopers, open the theater door and activate the box-office switch. The service cabinets conceal a supply cache.
+Select **New Game → Play Boulevard Encounter** to enter the standalone scene immediately. Clear five defenders, open the theater door and activate the box-office switch. The service cabinets conceal a supply cache.
 
 Select **New Game → Import DUKE3D.GRP** for the original campaign. Choose a level and launch it. The importer validates the archive directory and discovers episode-one maps locally. The import stays on the device. EDuke32 owns movement, collision, scripts, AI, doors, elevators, secrets, sound, inventory, saves and level transitions.
 
@@ -46,7 +46,7 @@ The project pins revision `6fef34c698c40706e88e025f3abcbecf8f00bfc5`. It compile
 
 The local engine patch streams camera and weapon state, clipped opaque surface tags, visible sector boundaries, wall endpoints, sampled slope heights, enemy transforms and effect emitters. JavaScript copies retained state before WASM memory can grow. Reused GPU vertex buffers hold the triangulated sectors and portal bands. The original sprite and HUD coverage mask preserves overlays when replacing selected world materials.
 
-The native renderer uses a depth prepass, bounded six-step parallax occlusion on selected near surfaces, packed roughness and ambient occlusion, dynamic relighting, a city panorama, screen-space wet reflections, water distortion, near-depth occlusion, GLB pistol/pig-cop presentation and compute-driven sparks. Live explosion and flame emitters drive lights and volume integration. F8 returns to the underlying software renderer. The classic renderer also handles fallback when the native pipeline cannot initialize.
+The native renderer uses a depth prepass, bounded six-step parallax occlusion on selected near surfaces, packed roughness and ambient occlusion, dynamic relighting, a city panorama, screen-space wet reflections, water distortion, near-depth occlusion, GLB pistol presentation and compute-driven sparks. Live explosion and flame emitters drive lights and volume integration. F8 returns to the underlying software renderer. The classic renderer also handles fallback when the native pipeline cannot initialize.
 
 Source and component terms are in [ASSETS.md](ASSETS.md). To rebuild the engine, activate Emscripten 6.0.5 and run `engine/build.sh`.
 
@@ -56,11 +56,13 @@ The boulevard is a newly authored combat encounter. It has a walk-in theater, sl
 
 The first defender is an original articulated security droid. A rising charge tone, raised weapon and amber emitter signal its next shot. Damage bends the upper body away from the contact side. Warm marquee light and a cooler street light outline its armor. The pistol uses independent slide and support-hand assemblies, a reduced recoil profile while aiming and audible ejected casings in the Boulevard. The native campaign renderer animates the same pistol model using EDuke32 weapon state.
 
-The standalone encounter uses five textured Meshy assets for the first defender, the first-person pistol, the patrol sedan, the supply cache and the vertical cinema sign. The five 1K PBR GLBs add approximately 6.3 MiB to the offline build. The pistol uses animated hand and slide assemblies, and the droid uses an articulated six-bone rig. The source 4K exports are retained separately.
+The standalone encounter uses new textured Meshy Pursuer and Warden robots alongside the first-person pistol, patrol sedan, supply cache and vertical cinema sign. The delivery GLBs use 1K PBR maps. The pistol uses animated hand and slide assemblies. Both robots use six-bone rigs. The larger source exports are retained separately.
 
 The cinema canopy can collapse during an encounter. Hit the red **Canopy Relay** three times with the pistol or cause a nearby in-game explosion. The fallen canopy blocks the front entrance and opens both side gates. Follow either alley to the box office. Dust drifts across the street, damaged lighting flickers, and the saved encounter retains the route change. A patrol drone sweeps the skyline and street with a moving searchlight.
 
 The first droid patrols the street and telegraphs its attack once it spots you. After the canopy falls, surviving outside defenders without a line of sight reposition toward the side alleys. Clear the first five enemies, activate the box-office switch, defeat two reinforcements, then return to the green extraction ring in the street and use it. The switch creates an automatic checkpoint. Resume it from **Load Game** or retry it after defeat.
+
+Loose cans, boxes and bottles can be kicked or moved by blasts. A strong impact spills nearby bins. The north sidewalk features breakable glass, steel railings and wood barriers. Damage swaps to material-specific shapes and collision bounds. Important fragments, loose prop positions and moving bodies are restored by saves. Wind moves selected paper scraps. Fixed litter and curb puddles are drawn in batches, with at most 28 active loose bodies.
 
 **Boulevard weather** in Settings selects dry streets, rain or a storm for the next encounter. Rain streaks and puddle ripples run in batched draw calls. The arcade and cinema canopy shelter their interiors and soften the outdoor ambience. The arcade adds five walkable bays with arched openings and solid pillars. Layered rooflines and the cinema lobby's ceiling ribs give the boulevard a more varied silhouette and interior.
 
@@ -74,6 +76,7 @@ Run `npm test` for archive validation, portal and slope geometry, asset formats 
 
 - `npm run test:browser` exercises settings, responsive menus, shooting, movement and the save slot.
 - `DUKE_GRP=/path/to/DUKE3D.GRP node tests/mobile-pwa.mjs` uses a temporary Chromium profile to check installability, offline launch, multitouch gestures, HUD editing and live original campaign input against the production preview.
+- `node tests/street.mjs` checks material damage, persistent fragments and loose body motion in Chromium.
 - `node tests/finale.mjs` checks the box-office checkpoint, reinforcement fight and extraction in Chromium.
 - `node tests/collapse.mjs` checks the canopy relay, rubble collision, both service entrances and save compatibility in Chromium.
 - `node tests/encounter-features.mjs` exercises cinematic effects, rocket ammunition, touch firing and pause.
@@ -83,7 +86,7 @@ Run `npm test` for archive validation, portal and slope geometry, asset formats 
 
 ## Scope and limits
 
-The menu uses animated key art. The original campaign combines native replacement passes with original sector rasterization, sprites and HUD compositing. Most original enemies and weapons retain their classic art. The game has no complete replacement asset library for the episode. The four-bone trooper has articulated hit and death animation. Full-body ragdolls, destructible structures, complete per-surface PBR map sets, full texture streaming and multi-bounce volumetric light transport remain outside this build.
+The menu uses animated key art. The original campaign combines native replacement passes with original sector rasterization, sprites and HUD compositing. The imported campaign uses its source sprites for enemies. The standalone mission uses the new robots and preset damage stages for interactive props. Full-body ragdolls, per-vertex dynamic material deformation, full texture streaming and multi-bounce volumetric light transport remain outside this build.
 
 The cloud browser uses a software graphics adapter. Real iPhone, iPad, Apple Silicon and Windows gaming GPU frame rates, thermal behavior, gamepad hardware and long campaign playthroughs require hardware validation. No target-device frame rate or sustained performance result is claimed.
 

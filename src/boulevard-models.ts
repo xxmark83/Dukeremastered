@@ -2,7 +2,8 @@ import * as T from "three/webgpu";
 import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const names = [
-  "sentinel",
+  "pursuer",
+  "warden",
   "sidearm",
   "sedan",
   "energy-crate",
@@ -21,7 +22,7 @@ export async function loadBoulevardModels(
           await loader.loadAsync("/models/boulevard/" + name + ".glb")
         ).scene;
       } catch (error) {
-        console.warn("Using procedural model for " + name, error);
+        console.warn("Boulevard model unavailable: " + name, error);
       }
     }),
   );
@@ -78,9 +79,13 @@ export function fitSidearm(model: T.Group, assembly: T.Object3D) {
   return body;
 }
 
-export function createTexturedSentinel(model: T.Group) {
+export function rigBoulevardEnemy(
+  model: T.Group,
+  height: number,
+  heavy: boolean,
+) {
   const g = new T.Group();
-  const fitted = fitModel(model, 2.2, "y");
+  const fitted = fitModel(model, height, "y");
   fitted.updateMatrixWorld(true);
   let visual: T.Mesh | undefined;
   fitted.traverse((o) => {
@@ -92,19 +97,24 @@ export function createTexturedSentinel(model: T.Group) {
   mesh.castShadow = true;
   const upper = new T.Bone(),
     head = new T.Bone();
-  upper.position.set(0, 1.08, 0);
-  head.position.set(0, 0.78, 0);
+  upper.name = "Torso";
+  head.name = "Head";
+  upper.position.set(0, height * 0.49, 0);
+  head.position.set(0, height * 0.35, 0);
+  const shoulder = height * (heavy ? 0.215 : 0.17);
   mesh.add(upper);
   upper.add(head);
   const arms = [-1, 1].map((side) => {
     const arm = new T.Bone();
-    arm.position.set(side * 0.41, 0.59, 0);
+    arm.name = side < 0 ? "ArmL" : "ArmR";
+    arm.position.set(side * shoulder, height * 0.268, 0);
     upper.add(arm);
     return arm;
   });
   const legs = [-1, 1].map((side) => {
     const leg = new T.Bone();
-    leg.position.set(side * 0.25, 1.03, 0);
+    leg.name = side < 0 ? "LegL" : "LegR";
+    leg.position.set(side * height * 0.11, height * 0.46, 0);
     mesh.add(leg);
     return leg;
   });
@@ -116,7 +126,8 @@ export function createTexturedSentinel(model: T.Group) {
       emissiveIntensity: 4,
     }),
   );
-  warning.position.set(-0.085, -0.58, 0.075);
+  warning.name = "Charge";
+  warning.position.set(-0.065, -height * 0.25, 0.105);
   warning.visible = false;
   arms[0].add(warning);
   const boneList = [upper, head, ...arms, ...legs];
@@ -130,15 +141,15 @@ export function createTexturedSentinel(model: T.Group) {
     const width = Math.abs(x);
     let joint = 0,
       amount = 0;
-    if (y >= 1.74) {
+    if (y >= height * 0.79) {
       joint = 1;
-      amount = T.MathUtils.smoothstep(y, 1.74, 1.89);
-    } else if (y >= 0.76 && width > 0.325) {
+      amount = T.MathUtils.smoothstep(y, height * 0.79, height * 0.865);
+    } else if (y >= height * 0.34 && width > shoulder * 0.78) {
       joint = x < 0 ? 2 : 3;
-      amount = T.MathUtils.smoothstep(width, 0.33, 0.46);
-    } else if (y < 1.1) {
+      amount = T.MathUtils.smoothstep(width, shoulder * 0.78, shoulder * 1.12);
+    } else if (y < height * 0.5) {
       joint = x < 0 ? 4 : 5;
-      amount = 1 - T.MathUtils.smoothstep(y, 0.89, 1.1);
+      amount = 1 - T.MathUtils.smoothstep(y, height * 0.4, height * 0.5);
     }
     joints[index + 1] = joint;
     weights[index] = 1 - amount;
@@ -150,5 +161,5 @@ export function createTexturedSentinel(model: T.Group) {
   mesh.bind(new T.Skeleton(boneList));
   g.add(mesh);
   visual.geometry.dispose();
-  return { g, upper, head, arms, legs, warning };
+  return g;
 }

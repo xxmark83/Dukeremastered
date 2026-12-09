@@ -97,7 +97,9 @@ export function sfx(
     | "reload"
     | "charge"
     | "armor"
-    | "case",
+    | "case"
+    | "wood"
+    | "paper",
   pan = 0,
   dist = 0,
 ) {
@@ -120,6 +122,8 @@ export function sfx(
       charge: [0.39, 820, 0.2],
       armor: [0.17, 3750, 0.35],
       case: [0.065, 4300, 0.115],
+      wood: [0.11, 1200, 0.26],
+      paper: [0.09, 2250, 0.075],
     }[kind],
     [d, f, v] = spec;
   const n = noise(d),

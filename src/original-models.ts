@@ -36,7 +36,7 @@ async function unpack(path: string) {
         mat.color.b,
         mat.metalness,
         mat.roughness,
-        part || (g.attributes.skinIndex?.getX(j) ?? 0),
+        part,
       );
     }
   });
@@ -47,11 +47,6 @@ struct Params {cam:vec4f,lens:vec4f,fx:vec4f};@group(0) @binding(0) var<uniform>
 @group(0) @binding(7) var sky:texture_2d<f32>; @group(0) @binding(2) var samplerLinear:sampler; @group(0) @binding(4) var mask:texture_2d<f32>;@group(0) @binding(5) var<uniform> emitters:array<vec4f,16>;
 struct V { @builtin(position) p:vec4f,@location(0) n:vec3f,@location(1) c:vec3f,@location(2) m:vec3f,@location(3) pos:vec3f,@location(4) @interpolate(flat) gun:f32 };
 struct In { @location(0) p:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) m:vec3f,@location(4) pose:vec4f,@location(5) animation:vec4f };
-@vertex fn actor(a:In)->V {var o:V;var p=a.p;let phase=a.animation.y;let bone=a.m.z;
-if(bone==1.||bone==2.){let th=sin(phase)*select(.34,-.34,bone==2.);let y=p.y-1.13;p.y=1.13+y*cos(th)-p.z*sin(th);p.z=y*sin(th)+p.z*cos(th);}
-let cf=cos(a.pose.w);let sf=sin(a.pose.w);let world=a.pose.xyz+vec3f(p.z*cf-p.x*sf,p.z*sf+p.x*cf,-p.y)*a.animation.x;let v=world-u.cam.xyz;let f=vec2f(cos(u.cam.w),sin(u.cam.w));let d=dot(v.xy,f);
-o.p=vec4f(dot(v.xy,vec2f(-f.y,f.x))*u.lens.x,-v.z*u.lens.y+d*u.lens.z,d-.014,d);
-o.n=vec3f(a.n.z*cf-a.n.x*sf,a.n.z*sf+a.n.x*cf,-a.n.y);o.c=a.c;o.pos=world;o.m=a.m;o.gun=0.;return o;}
 @vertex fn pistol(a:In)->V{var o:V;var p=a.p;let kick=a.pose.x;let recoil=select(0.,max(0.,1.-kick/5.),kick>0.&&kick<6.);
 let reload=select(0.,sin(clamp((kick-5.)/20.,0.,1.)*3.14159),kick>5.);let aimBlend=a.pose.w;let rot=.21*(1.-aimBlend);
 if(a.m.z==9.){p.z+=.075*recoil;}
@@ -103,10 +98,8 @@ export async function makeModels(
         depthCompare: "less",
       },
     });
-  const [actor, pistol, trooper, gun] = await Promise.all([
-    make("actor"),
+  const [pistol, gun] = await Promise.all([
     make("pistol"),
-    unpack("/models/trooper.glb"),
     unpack("/models/pistol.glb"),
   ]);
   function upload(v: Float32Array<ArrayBuffer>) {
@@ -117,22 +110,10 @@ export async function makeModels(
     device.queue.writeBuffer(buf, 0, v);
     return buf;
   }
-  const actorBuffer = upload(trooper),
-    gunBuffer = upload(gun),
-    instances = upload(new Float32Array(128 * 8)),
+  const gunBuffer = upload(gun),
     hand = upload(new Float32Array(8));
-  let count = 0,
-    show = false;
+  let show = false;
   return {
-    actors(values: Float32Array) {
-      count = values.length / 8;
-      if (count)
-        device.queue.writeBuffer(
-          instances,
-          0,
-          values as Float32Array<ArrayBuffer>,
-        );
-    },
     pistol(kick: number, x: number, y: number, precision: boolean) {
       show = kick >= 0;
       if (show)
@@ -143,12 +124,6 @@ export async function makeModels(
         );
     },
     draw(pass: GPURenderPassEncoder) {
-      if (count) {
-        pass.setPipeline(actor);
-        pass.setVertexBuffer(0, actorBuffer);
-        pass.setVertexBuffer(1, instances);
-        pass.draw(trooper.length / 12, count);
-      }
       if (show) {
         pass.setPipeline(pistol);
         pass.setVertexBuffer(0, gunBuffer);
