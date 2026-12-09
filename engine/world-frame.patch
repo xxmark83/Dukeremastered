@@ -1,0 +1,49 @@
+diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
+index c40b977..1da8ddd 100644
+--- a/source/duke3d/src/game.cpp
++++ b/source/duke3d/src/game.cpp
+@@ -824,6 +824,14 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+     auto const &thisPlayer = g_player[playerNum];
+     auto const  pPlayer    = thisPlayer.ps;
+ 
++#ifdef __EMSCRIPTEN__
++    if (pPlayer->cursectnum >= 0 && (pPlayer->gm & MODE_GAME))
++        EM_ASM({
++            if (Module.onWorldFrame) Module.onWorldFrame($0,$1,$2,$3,$4,$5,$6,$7,$8,$9);
++        }, pPlayer->pos.x,pPlayer->pos.y,pPlayer->pos.z,pPlayer->q16ang,
++           pPlayer->cursectnum,sprite[pPlayer->i].extra,pPlayer->curr_weapon,
++           pPlayer->kickback_pic,ud.volume_number,ud.level_number);
++#endif
+     int const viewingRange = viewingrange;
+ 
+     if (g_networkMode == NET_DEDICATED_SERVER) return;
+@@ -916,6 +924,29 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+             yax_drawrooms(G_DoSpriteAnimations, pSprite->sectnum, 0, smoothRatio);
+             G_DoSpriteAnimations(pSprite->x, pSprite->y, pSprite->z - ZOFFSET6, fix16_to_int(CAMERA(q16ang)), smoothRatio);
+             renderDrawMasks();
++#ifdef __EMSCRIPTEN__
++            // Copy wall endpoints and slope samples into a compact presentation buffer.
++            // Simulation lists stay owned by Build. No renderer writes into the heap.
++            if (EM_ASM_INT({ return Module.onGeometry ? 1 : 0; })) {
++                static int32_t records[MAXWALLS][12];
++                for (int sec=0; sec<numsectors; ++sec) {
++                    const auto &s=sector[sec];
++                    for (int i=s.wallptr; i<s.wallptr+s.wallnum; ++i) {
++                        const auto &w=wall[i]; auto &row=records[i];
++                        row[0]=w.x; row[1]=w.y; row[2]=w.point2; row[3]=sec;
++                        row[4]=getceilzofslope(sec,w.x,w.y); row[5]=getflorzofslope(sec,w.x,w.y);
++                        row[6]=w.nextsector; row[7]=s.ceilingstat; row[8]=s.floorstat;
++                        row[9]=w.nextsector<0 ? 0 : getceilzofslope(w.nextsector,w.x,w.y);
++                        row[10]=w.nextsector<0 ? 0 : getflorzofslope(w.nextsector,w.x,w.y);
++                        row[11]=w.cstat;
++                    }
++                }
++                EM_ASM({ Module.onGeometry(HEAP32.subarray($0>>2,($0>>2)+$1*12),
++                    $2,$3,$4,$5,$6,$7,$8); },records,numwalls,CAMERA(pos.x),CAMERA(pos.y),
++                    CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),viewingrange,yxaspect);
++            }
++#endif
++
+         }
+     }
+     else
