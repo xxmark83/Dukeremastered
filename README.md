@@ -57,6 +57,8 @@ The standalone encounter uses five textured Meshy assets for the first defender,
 
 The cinema canopy can collapse during an encounter. Hit the red **Canopy Relay** three times with the pistol or cause a nearby in-game explosion. The fallen canopy blocks the front entrance and opens both side gates. Follow either alley to the box office. Dust drifts across the street, damaged lighting flickers, and the saved encounter retains the route change. A patrol drone sweeps the skyline and street with a moving searchlight.
 
+The first droid patrols the street and telegraphs its attack once it spots you. After the canopy falls, surviving outside defenders without a line of sight reposition toward the side alleys. Clear the first five enemies, activate the box-office switch, defeat two reinforcements, then return to the green extraction ring in the street and use it. The switch creates an automatic checkpoint. Resume it from **Load Game** or retry it after defeat.
+
 **Boulevard weather** in Settings selects dry streets, rain or a storm for the next encounter. Rain streaks and puddle ripples run in batched draw calls. The arcade and cinema canopy shelter their interiors and soften the outdoor ambience. The arcade adds five walkable bays with arched openings and solid pillars. Layered rooflines and the cinema lobby's ceiling ribs give the boulevard a more varied silhouette and interior.
 
 Three.js WebGPURenderer runs the scene through TSL materials and post-processing. Features include ACES tone mapping, PBR, image-based lighting, a live street reflection pass, transmissive glass, dynamic shadows, GPU spark integration, ray-marched fire and smoke, shell casings, localized impact marks, explosions, camera shake, synthesized audio and indoor reverberation. Settings expose temporal AA, indirect light, ambient occlusion, motion blur, depth of field, bloom and diagnostics. Expensive post effects are opt-in.
@@ -69,6 +71,7 @@ Run `npm test` for archive validation, portal and slope geometry, asset formats 
 
 - `npm run test:browser` exercises settings, responsive menus, shooting, movement and the save slot.
 - `DUKE_GRP=/path/to/DUKE3D.GRP node tests/mobile-pwa.mjs` uses a temporary Chromium profile to check installability, offline launch, multitouch gestures, HUD editing and live original campaign input against the production preview.
+- `node tests/finale.mjs` checks the box-office checkpoint, reinforcement fight and extraction in Chromium.
 - `node tests/collapse.mjs` checks the canopy relay, rubble collision, both service entrances and save compatibility in Chromium.
 - `node tests/encounter-features.mjs` exercises cinematic effects, rocket ammunition, touch firing and pause.
 - `node tests/graphics.mjs` captures the individual graphics options.

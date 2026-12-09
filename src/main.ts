@@ -144,6 +144,19 @@ function home() {
   mode = "";
   document.exitPointerLock?.();
 }
+let checkpoint: Saved | undefined;
+try {
+  const saved = JSON.parse(localStorage.getItem("duke.checkpoint") || "null");
+  if (saved?.version === 1 && saved.finale === "defend" && saved.health > 0)
+    checkpoint = saved;
+} catch {}
+function setCheckpoint(save: Saved | undefined) {
+  checkpoint = save;
+  try {
+    if (save) localStorage.setItem("duke.checkpoint", JSON.stringify(save));
+    else localStorage.removeItem("duke.checkpoint");
+  } catch {}
+}
 function onGameMenu(reason: End) {
   modal(
     reason === "pause"
@@ -164,6 +177,9 @@ function onGameMenu(reason: End) {
       }
     });
   } else {
+    if (reason === "win") setCheckpoint(undefined);
+    if (reason === "dead" && checkpoint && game?.save().finale)
+      button("RETRY FROM BOX OFFICE", () => void start(checkpoint), true);
     hint(
       reason === "win"
         ? "The boulevard is secure."
@@ -182,7 +198,8 @@ async function start(save?: Saved) {
   hint("Preparing the boulevard, materials and graphics pipelines…");
   try {
     const { play } = await import("./game");
-    game = await play(host, onGameMenu, save);
+    game = await play(host, onGameMenu, save, setCheckpoint);
+    if (!save) setCheckpoint(undefined);
     shell.hidden = true;
     panel.close();
     mode = "";
@@ -275,6 +292,8 @@ function load() {
     hint(
       "No saved encounter on this device. Pause during a boulevard encounter to save your progress.",
     );
+  if (checkpoint)
+    button("RESUME BOX OFFICE CHECKPOINT", () => void start(checkpoint));
   button("NEW GAME", () => void campaign());
 }
 function installation() {

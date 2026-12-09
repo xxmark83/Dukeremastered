@@ -48,6 +48,7 @@ export type Saved = {
   door?: number;
   collapseTime?: number;
   relayHealth?: number;
+  finale?: "defend" | "exit";
   secret?: boolean;
   x: number;
   z: number;
@@ -66,6 +67,7 @@ export async function play(
   host: HTMLElement,
   onMenu: (reason: End) => void,
   saved?: Saved,
+  onCheckpoint?: (save: Saved) => void,
 ) {
   const renderer = new T.WebGPURenderer({
     antialias: !settings.temporal,
@@ -216,6 +218,8 @@ export async function play(
     [-8, -18],
     [6, -29],
     [19, 2],
+    [18, -0.95],
+    [19, 5.2],
   ].map(([x, z], i) => {
     const sentinel =
       i === 0
@@ -233,6 +237,8 @@ export async function play(
       head: sentinel?.head ?? g.getObjectByName("Head")!,
     };
     a.g.position.set(x, 0, z);
+    if (sentinel) a.g.rotation.y = -Math.PI / 2;
+    a.g.visible = i < 5;
     scene.add(a.g);
     a.g.traverse((m) => {
       if (m instanceof T.Mesh) m.castShadow = true;
@@ -240,12 +246,15 @@ export async function play(
     return {
       ...a,
       sentinel,
-      hp: 3,
+      hp: i < 5 ? 3 : 0,
       cool: 2 + i * 0.4,
       death: 0,
       impact: 0,
       hitSide: 0,
       windingUp: false,
+      awareness: 0,
+      lastSight: false,
+      sightTime: 0,
     };
   });
   const pipe = new T.RenderPipeline(renderer),
@@ -323,8 +332,19 @@ export async function play(
     doorOpen = doorSlide > 0,
     collapseTime = saved?.collapseTime ?? 0,
     relayHealth = saved?.relayHealth ?? 3,
+    finale = saved?.finale ?? null,
     secret = saved?.secret ?? false,
     shake = 0;
+  const alarm = new T.PointLight(0xff4630, 0, 13, 2);
+  alarm.position.set(20.8, 3.55, 2);
+  scene.add(alarm);
+  const marker = new T.Mesh(
+    new T.TorusGeometry(1.16, 0.045, 7, 48).rotateX(-Math.PI / 2),
+    glow(0x24ffb9, 2.4),
+  );
+  marker.position.set(7.7, 0.063, 12.7);
+  marker.visible = finale === "exit";
+  scene.add(marker);
   const blast = fireVolume(q.shadow ? 20 : 10);
   scene.add(blast);
   blast.visible = false;
@@ -353,6 +373,7 @@ export async function play(
     yaw = saved?.yaw ?? -0.39,
     pitch = saved?.pitch ?? 0,
     elapsed = saved?.time ?? 0,
+    objectiveMessageUntil = 0,
     jump = saved?.jump ?? 0,
     height = saved?.height ?? 0,
     shot = saved?.cooldown ?? 0,
@@ -416,13 +437,31 @@ export async function play(
       else rockets.push({ mesh, velocity: v, life: a[6] });
     }
   }
-  const kills = () => enemies.filter((e) => e.hp <= 0).length;
+  const kills = () => defenders.filter((e) => e.hp <= 0).length;
   function behindMarquee() {
     return (
       camera.position.x > 14.5 &&
       camera.position.z > -3 &&
       camera.position.z < 7
     );
+  }
+  const defenders = enemies.slice(0, 5);
+  const reinforcements = enemies.slice(5);
+  const nearbyMarker = () => camera.position.distanceTo(marker.position) < 2.45;
+  function missionText() {
+    if (elapsed < objectiveMessageUntil) return "SECRET CACHE  ·  +3 ROCKETS";
+    if (finale === "exit") return "REACH THE GREEN EXTRACTION RING";
+    if (finale === "defend")
+      return (
+        "STOP THE REINFORCEMENTS  ·  " +
+        reinforcements.filter((e) => e.hp > 0).length +
+        " LEFT"
+      );
+    const count = kills();
+    if (count < 5) return "CLEAR THE BOULEVARD  ·  " + count + " / 5";
+    return collapseTime && !behindMarquee()
+      ? "FRONT BLOCKED  ·  ENTER THROUGH A SIDE ALLEY"
+      : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
   }
   function hudUpdate() {
     world.cacheIndicator.visible = !secret;
@@ -435,12 +474,7 @@ export async function play(
       reload > 0
         ? "…"
         : String(usingLauncher ? rocketCount : ammo).padStart(2, "0");
-    el(".objective").textContent =
-      kills() < 5
-        ? "CLEAR THE BOULEVARD  ·  " + kills() + " / 5"
-        : collapseTime && !behindMarquee()
-          ? "FRONT BLOCKED  ·  ENTER THROUGH A SIDE ALLEY"
-          : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
+    el(".objective").textContent = missionText();
   }
   function insideRubble(x: number, z: number, r = 0) {
     const bounds = world.collapsedBounds;
@@ -525,12 +559,30 @@ export async function play(
       rocketCount += 3;
       health = Math.min(100, health + 30);
       sfx("ui");
+      objectiveMessageUntil = elapsed + 1.9;
       hudUpdate();
-      el(".objective").textContent = "SECRET CACHE  ·  +3 ROCKETS";
       return;
     }
-    if (kills() === 5 && camera.position.distanceTo(world.exit.position) < 3.3)
-      end("win");
+    if (finale === "exit" && nearbyMarker()) end("win");
+    if (
+      finale ||
+      kills() !== 5 ||
+      camera.position.distanceTo(world.exit.position) >= 3.3
+    )
+      return;
+    finale = "defend";
+    for (const [index, e] of reinforcements.entries()) {
+      e.hp = 3;
+      e.g.visible = true;
+      e.cool = 1.6 + index * 0.8;
+      if (collapseTime) e.g.position.set(17.8, 0, index === 0 ? -4.6 : 8.7);
+    }
+    health = Math.max(health, 60);
+    ammo = 12;
+    reload = 0;
+    sfx("charge", -0.25);
+    hudUpdate();
+    onCheckpoint?.(snapshot());
   }
   function damage(e: (typeof enemies)[number], v: number, at?: T.Vector3) {
     if (e.hp <= 0) return;
@@ -999,14 +1051,20 @@ export async function play(
     );
     height = Math.max(0, height + jump * dt);
     jump = height > 0 ? jump - 12 * dt : 0;
-    if (collapseTime && kills() === 5) {
-      const objective = el(".objective");
-      const instruction = !behindMarquee()
-        ? "FRONT BLOCKED  ·  ENTER THROUGH A SIDE ALLEY"
-        : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
-      if (objective.textContent !== instruction)
-        objective.textContent = instruction;
+    if (finale === "defend" && reinforcements.every((e) => e.hp <= 0)) {
+      finale = "exit";
+      marker.visible = true;
+      sfx("ui");
+      hudUpdate();
     }
+    alarm.intensity =
+      finale === "defend" ? 42 + Math.sin(elapsed * 3.1) * 12 : 0;
+    if (marker.visible)
+      marker.scale.setScalar(1 + Math.sin(elapsed * 3) * 0.06);
+    const objective = el(".objective");
+    const instruction = missionText();
+    if (objective.textContent !== instruction)
+      objective.textContent = instruction;
     const moving = Math.hypot(forward, side);
     step += moving * dt * 9;
     if (step > Math.PI) {
@@ -1055,9 +1113,40 @@ export async function play(
       const dx = camera.position.x - e.g.position.x,
         dz = camera.position.z - e.g.position.z,
         dist = Math.hypot(dx, dz);
-      if (dist > 31) continue;
+      if (dist > 38) continue;
+      e.sightTime -= dt;
+      if (e.sightTime <= 0) {
+        e.sightTime = 0.16 + i * 0.011;
+        e.lastSight = dist < 27;
+        for (
+          let distance = 0.45;
+          e.lastSight && distance < dist - 0.32;
+          distance += 0.48
+        )
+          e.lastSight = !collide(
+            e.g.position.x + (dx * distance) / dist,
+            e.g.position.z + (dz * distance) / dist,
+            0.03,
+          );
+      }
+      const facing =
+        Math.sin(e.g.rotation.y) * dx + Math.cos(e.g.rotation.y) * dz;
+      if (
+        e.lastSight &&
+        (!e.sentinel || facing > dist * 0.38 || dist < 4 || shot > 0)
+      )
+        e.awareness = 4;
+      else e.awareness = Math.max(0, e.awareness - dt);
+      const canAttack = e.lastSight && e.awareness > 0 && dist < 24;
       if (e.sentinel) {
-        const warning = dist < 24 && e.cool <= 0.54;
+        const patrolBeat =
+          Math.floor(elapsed * 1.7) !== Math.floor((elapsed - dt) * 1.7);
+        if (patrolBeat && dist < 15 && e.awareness === 0) {
+          const pan =
+            (-dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(1, dist);
+          sfx("case", pan, dist);
+        }
+        const warning = canAttack && e.cool <= 0.54;
         if (warning && !e.windingUp)
           sfx("charge", Math.sin(e.g.rotation.y - yaw), dist);
         e.windingUp = warning;
@@ -1077,15 +1166,43 @@ export async function play(
         );
         e.sentinel.upper.rotation.x = -0.11 * aim + 0.23 * reaction;
       }
-      e.g.rotation.y = Math.atan2(dx, dz);
-      if (dist > 5)
-        move(e.g.position, (dx / dist) * dt * 1.25, (dz / dist) * dt * 1.25);
+      let goalX = camera.position.x,
+        goalZ = camera.position.z;
+      let speed = 1.25,
+        stop = 5;
+      if (
+        collapseTime &&
+        i > 0 &&
+        i < 5 &&
+        !e.lastSight &&
+        e.g.position.x < 14
+      ) {
+        goalX = 10.4;
+        goalZ = i % 2 ? -4.6 : 8.6;
+        speed = 2.05;
+        stop = 0.45;
+      } else if (e.sentinel && e.awareness === 0) {
+        goalX = -2.7 + Math.sin(elapsed * 0.44) * 2.1;
+        goalZ = 8.9 + Math.cos(elapsed * 0.44) * 2.1;
+        speed = 0.8;
+        stop = 0.3;
+      }
+      const gx = goalX - e.g.position.x,
+        gz = goalZ - e.g.position.z;
+      const goalDist = Math.hypot(gx, gz);
+      if (goalDist > stop) {
+        const vx = (gx / goalDist) * dt * speed,
+          vz = (gz / goalDist) * dt * speed;
+        move(e.g.position, vx, vz);
+      }
+      if (canAttack || goalDist > stop)
+        e.g.rotation.y = Math.atan2(canAttack ? dx : gx, canAttack ? dz : gz);
       e.legs.forEach(
         (l, j) =>
           (l.rotation.x = Math.sin(elapsed * 6 + i + j * Math.PI) * 0.41),
       );
       e.cool -= dt;
-      if (e.cool < 0 && dist < 24) {
+      if (e.cool < 0 && canAttack) {
         e.cool = 2.1 + i * 0.24;
         const p =
             e.sentinel?.warning.getWorldPosition(new T.Vector3()) ??
@@ -1129,12 +1246,51 @@ export async function play(
     )
       use = doorOpen ? "Close door" : "Open door";
     else if (
+      !finale &&
       kills() === 5 &&
       camera.position.distanceTo(world.exit.position) < 3.3
     )
       use = "Activate switch";
+    else if (finale === "exit" && nearbyMarker()) use = "Extract";
     prompt.textContent = use ? "[E] " + use : "+";
     prompt.classList.toggle("use", !!use);
+  }
+  function snapshot(): Saved {
+    return {
+      version: 1,
+      shots: projectiles.map((p) => [
+        ...p.mesh.position.toArray(),
+        ...p.v.toArray(),
+        p.life,
+      ]),
+      missiles: rockets.map((p) => [
+        ...p.mesh.position.toArray(),
+        ...p.velocity.toArray(),
+        p.life,
+      ]),
+      jump,
+      height,
+      reload,
+      cooldown: shot,
+      rockets: rocketCount,
+      launcher: usingLauncher,
+      door: doorSlide,
+      collapseTime,
+      relayHealth,
+      finale: finale ?? undefined,
+      secret,
+      x: camera.position.x,
+      z: camera.position.z,
+      yaw,
+      pitch,
+      health,
+      ammo,
+      time: elapsed,
+      saved: new Date().toISOString(),
+      enemies: enemies.map((e) => [e.hp, e.g.position.x, e.g.position.z]),
+      barrels: world.barrels.map((b) => b.visible),
+      panes: world.panes.map((b) => b.visible),
+    };
   }
   if (collapseTime) {
     world.showCollapse(Math.min(1, collapseTime), elapsed);
@@ -1215,42 +1371,7 @@ export async function play(
       ambience(true);
       pointer();
     },
-    save(): Saved {
-      return {
-        version: 1,
-        shots: projectiles.map((p) => [
-          ...p.mesh.position.toArray(),
-          ...p.v.toArray(),
-          p.life,
-        ]),
-        missiles: rockets.map((p) => [
-          ...p.mesh.position.toArray(),
-          ...p.velocity.toArray(),
-          p.life,
-        ]),
-        jump,
-        height,
-        reload,
-        cooldown: shot,
-        rockets: rocketCount,
-        launcher: usingLauncher,
-        door: doorSlide,
-        collapseTime,
-        relayHealth,
-        secret,
-        x: camera.position.x,
-        z: camera.position.z,
-        yaw,
-        pitch,
-        health,
-        ammo,
-        time: elapsed,
-        saved: new Date().toISOString(),
-        enemies: enemies.map((e) => [e.hp, e.g.position.x, e.g.position.z]),
-        barrels: world.barrels.map((b) => b.visible),
-        panes: world.panes.map((b) => b.visible),
-      };
-    },
+    save: snapshot,
     dispose() {
       paused = true;
       touch.dispose();
