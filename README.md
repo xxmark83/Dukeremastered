@@ -17,9 +17,17 @@ Select **New Game → Import DUKE3D.GRP** for the original campaign. Choose a le
 | Save or load | Escape → Save Game, Main Menu → Load Game | EDuke32 Escape menu |
 | Compare graphics | Modern or classic-style HUD in Settings | F8 toggles native enhancement |
 | Return | Pause → Main Menu | F10 |
-| Touch | Movement pad, drag to aim, fire, swap and use | Direction, turn, use and fire buttons |
+| Touch | Floating movement stick, drag to look or fire, sprint, precision aim, jump, crouch, reload, swap and use | Shared touch HUD wired into EDuke32 input. Original weapons reload automatically. |
 
 The original campaign writes its save files to the virtual filesystem. The browser mirrors save and configuration changes to IndexedDB. The standalone encounter uses a versioned local save slot.
+
+## Install and use the mobile controls
+
+Open the production URL on the device. Use the install button in the main menu or **Settings → App installation**. In Safari on iPhone or iPad, use **Share → Add to Home Screen** and enable **Open as Web App** when offered. The game requests landscape in standalone mode and also supports portrait.
+
+The installation panel reports when both game modes have been cached. Open the game online once and wait for **Ready for offline play on this device** before disconnecting. The original campaign also needs the player's local GRP. Import it from inside the installed app if the platform gives the app separate storage. Imported archives and saves stay on the device. The service worker installs whole versioned builds and applies updates after open game windows close.
+
+Touch anywhere on the movement half to place the stick. Push farther forward to sprint. Swipe the opposite half to look, or hold and drag Fire to shoot while tracking a target. Tap the reticle for tighter aim and lower look sensitivity. **Controls → Touch controls** offers handedness, size, opacity, sensitivity and a draggable button editor. Layouts are saved separately for portrait, landscape and each hand.
 
 ## Run and deploy
 
@@ -52,6 +60,7 @@ Four presets vary render scale, shadow resolution and particle pool size. Render
 Run `npm test` for archive validation, portal and slope geometry, asset formats and content packaging. Run a server, set `BASE_URL` to it, and invoke the following browser checks with Chromium available. Set `CHROMIUM` to override the Chromium executable path in the test scripts.
 
 - `npm run test:browser` exercises settings, responsive menus, shooting, movement and the save slot.
+- `DUKE_GRP=/path/to/DUKE3D.GRP node tests/mobile-pwa.mjs` uses a temporary Chromium profile to check installability, offline launch, multitouch gestures, HUD editing and live original campaign input against the production preview.
 - `node tests/encounter-features.mjs` exercises cinematic effects, rocket ammunition, touch firing and pause.
 - `node tests/graphics.mjs` captures the individual graphics options.
 - `DUKE_GRP=/path/to/DUKE3D.GRP ALL_MAPS=1 npm run test:campaign` imports the local archive, checks the engine's active level, verifies streamed geometry and tests classic comparison.

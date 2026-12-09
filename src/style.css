@@ -233,7 +233,7 @@ h1 span {
   vertical-align: top;
   margin-left: 0.06em;
   margin-top: 0.03em;
-  font: 900 italic 0.485em/.9 var(--display);
+  font: 900 italic 0.485em/0.9 var(--display);
   background: url("/art/grit.png"), linear-gradient(#ff6a42, #e13b1c);
   background-size: 165px, cover;
   background-clip: text;
@@ -546,48 +546,11 @@ input {
   left: 25px;
   font: 11px var(--mono);
 }
-.touch {
-  display: none;
-}
 #stage.classic .vitals,
 #stage.classic .ammo {
   background: #504b44;
   border: 3px outset #b8afa0;
   color: #ffba39;
-}
-.touch button {
-  color: white;
-  background: #202927aa;
-  border: 1px solid #fff6;
-  border-radius: 50%;
-  padding: 16px;
-  touch-action: none;
-}
-.touch {
-  position: absolute;
-  bottom: 88px;
-  left: 16px;
-  right: 16px;
-  justify-content: space-between;
-  pointer-events: none;
-}
-.touch > * {
-  pointer-events: auto;
-}
-.stick {
-  width: 86px;
-  height: 86px;
-  border: 1px solid #fff6;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #29313266;
-  touch-action: none;
-}
-@media (pointer: coarse) {
-  .touch {
-    display: flex;
-  }
 }
 @media (max-width: 680px) {
   header {
@@ -733,9 +696,7 @@ input {
   .mission-title {
     font-size: 25px;
   }
-  .touch {
-    bottom: 58px;
-  }
+
   .vitals,
   .ammo {
     transform: scale(0.8);
@@ -743,5 +704,69 @@ input {
   }
   .objective {
     font-size: 9px;
+  }
+}
+
+#stage.edit-layout {
+  background:
+    linear-gradient(0deg, #101416a6, #101416a6),
+    url(/art/hollywood.webp) center/cover;
+}
+@media (any-pointer: coarse) {
+  .hud .vitals,
+  .hud .ammo {
+    bottom: auto;
+    top: max(10px, env(safe-area-inset-top));
+    padding: 4px 7px;
+    font-size: 20px;
+    transform: none;
+    border-bottom-width: 2px;
+  }
+  .hud .vitals {
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .hud .ammo {
+    right: max(62px, calc(env(safe-area-inset-right) + 60px));
+  }
+  .hud .objective {
+    left: max(10px, env(safe-area-inset-left));
+    top: calc(max(10px, env(safe-area-inset-top)) + 36px);
+    padding: 4px 6px;
+    font-size: 9px;
+  }
+  .hud .diagnostics {
+    left: max(10px, env(safe-area-inset-left));
+    top: calc(max(10px, env(safe-area-inset-top)) + 61px);
+    font-size: 9px;
+  }
+  .hud .pausebtn {
+    z-index: 5;
+    right: max(5px, env(safe-area-inset-right));
+    top: max(3px, env(safe-area-inset-top));
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (any-pointer: coarse) {
+  #shell header {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    margin-top: env(safe-area-inset-top);
+  }
+  #install {
+    padding: 0 9px;
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  #shell {
+    height: 100dvh;
+    min-height: 320px;
+  }
+  .home {
+    left: max(5vw, env(safe-area-inset-left));
+    top: 52%;
+  }
+  footer {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }

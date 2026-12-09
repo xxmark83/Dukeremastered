@@ -1,9 +1,19 @@
 import "./style.css";
+import { editTouch } from "./touch";
+import {
+  appEvents,
+  installed,
+  canPrompt,
+  offlineStatus,
+  apple,
+  promptInstall,
+} from "./pwa";
 import { settings, persist, presets } from "./settings";
 import { unlock, sfx, volume } from "./sound";
 import { localData, inspectGrp } from "./archive";
 import type { play, Saved, End } from "./game";
 const icons: Record<string, string> = {
+  install: '<path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',
   nuke: '<circle cx="12" cy="12" r="2.35" fill="currentColor"/><path id="blade" d="M2 12a10 10 0 0 1 5-8.66l3.25 5.63A3.5 3.5 0 0 0 8.5 12Z" fill="currentColor"/><use href="#blade" transform="rotate(120 12 12)"/><use href="#blade" transform="rotate(240 12 12)"/>',
   play: '<path d="m6 3 14 9-14 9z" fill="currentColor" stroke="none"/>',
   arrow: '<path d="M3 12h17m-7-7 7 7-7 7"/>',
@@ -267,6 +277,85 @@ function load() {
     );
   button("NEW GAME", () => void campaign());
 }
+function installation() {
+  modal("Install app", "install");
+  if (installed()) hint("Duke 3D is running as an installed app.");
+  else if (canPrompt()) {
+    button(
+      "INSTALL DUKE 3D",
+      async () => {
+        try {
+          await promptInstall();
+        } catch {
+          toast("Use the install option in your browser menu.");
+        }
+      },
+      true,
+    );
+  } else if (apple)
+    hint(
+      "In Safari, tap Share, then Add to Home Screen. Enable Open as Web App if offered and tap Add.",
+    );
+  else
+    hint(
+      "Open your browser menu and choose Install app or Add to Home screen when available.",
+    );
+  hint(offlineStatus());
+  button("DONE", close);
+}
+const installButton = $("#install");
+function updateInstall() {
+  installButton.hidden =
+    installed() || !(canPrompt() || matchMedia("(any-pointer:coarse)").matches);
+  if (mode === "install" && panel.open) installation();
+}
+installButton.onclick = installation;
+appEvents.addEventListener("change", updateInstall);
+updateInstall();
+
+function touchOptions() {
+  modal("Touch controls", "touch-settings");
+  const side = document.createElement("input");
+  side.type = "checkbox";
+  side.checked = settings.leftHanded;
+  side.onchange = () => {
+    settings.leftHanded = side.checked;
+    persist();
+  };
+  row("Left-handed layout", side);
+  for (const [key, label, min, max, step] of [
+    ["touchSize", "Button size", 44, 60, 1],
+    ["touchOpacity", "Button opacity", 0.35, 1, 0.05],
+    ["sensitivity", "Look sensitivity", 0.2, 2, 0.05],
+  ] as const) {
+    const c = document.createElement("input");
+    c.type = "range";
+    c.min = String(min);
+    c.max = String(max);
+    c.step = String(step);
+    c.value = String(settings[key]);
+    c.oninput = () => {
+      settings[key] = Number(c.value);
+      persist();
+    };
+    row(label, c);
+  }
+  button("EDIT BUTTON POSITIONS", () => {
+    panel.close();
+    mode = "layout";
+    shell.hidden = true;
+    host.classList.add("active", "edit-layout");
+    editTouch(host, () => {
+      host.classList.remove("active", "edit-layout");
+      shell.hidden = false;
+      touchOptions();
+    });
+  });
+  hint(
+    "Drag on the movement side to walk. Push farther forward to sprint. Swipe the other side to look, or drag the fire button to track a target while shooting. Tap the reticle to toggle precision aim.",
+  );
+  button("DONE", close, true);
+}
 function options() {
   modal("Settings", "settings");
   const select = document.createElement("select");
@@ -278,6 +367,8 @@ function options() {
     persist();
   };
   row("Encounter quality", select);
+  button("TOUCH CONTROLS", touchOptions);
+  button("APP INSTALLATION", installation);
   for (const [k, l] of [
     ["reflections", "Planar street reflections"],
     ["fog", "Distance fog"],
@@ -353,7 +444,6 @@ function controls() {
     ["Rocket / pistol", "2 / 1"],
     ["Use / pause", "E / Esc"],
     ["Gamepad", "Sticks · RT fire · A use"],
-    ["Touch", "Move pad · drag to aim"],
   ]) {
     const k = document.createElement("kbd");
     k.textContent = b;
@@ -362,6 +452,7 @@ function controls() {
   hint(
     "Original campaign bindings and saves are in the EDuke32 Escape menu. F8 switches graphics. F10 returns to the main menu.",
   );
+  button("TOUCH CONTROLS", touchOptions);
   button("BACK", close, true);
   const credits = document.createElement("p");
   credits.className = "hint";

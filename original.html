@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <title>L.A. Meltdown · EDuke32</title>
     <style>
       * {
@@ -62,23 +65,13 @@
         color: #ffcb35;
         pointer-events: none;
       }
-      .mobile {
-        display: none;
+      #bar {
+        right: max(8px, env(safe-area-inset-right));
+        top: max(8px, env(safe-area-inset-top));
       }
-      @media (pointer: coarse) {
-        .mobile {
-          z-index: 2147483647;
-          display: flex;
-          position: fixed;
-          bottom: 2%;
-          left: 2%;
-          right: 2%;
-          justify-content: space-between;
-          flex-wrap: wrap;
-        }
-        .mobile button {
-          touch-action: none;
-          padding: 14px;
+      @media (any-pointer: coarse) {
+        #bar button {
+          min-height: 44px;
         }
       }
     </style>
@@ -95,14 +88,6 @@
       ><button id="back" aria-keyshortcuts="F10" title="F10 · Main menu">
         Main menu · F10
       </button>
-    </div>
-    <div class="mobile">
-      <button data-key="ArrowLeft">↶</button
-      ><button data-key="ArrowUp">↑</button
-      ><button data-key="ArrowDown">↓</button
-      ><button data-key="ArrowRight">↷</button
-      ><button data-key="Space">Use</button
-      ><button data-key="ControlLeft">Fire</button>
     </div>
     <script type="module" src="/src/original.ts"></script>
   </body>

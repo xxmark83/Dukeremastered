@@ -1,3 +1,4 @@
+import { mountTouch } from "./touch";
 import * as T from "three/webgpu";
 import { ssgi } from "three/addons/tsl/display/SSGINode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
@@ -272,7 +273,7 @@ export async function play(
   const hud = document.createElement("div");
   hud.className = "hud";
   hud.innerHTML =
-    '<div class="objective"></div><button class="pausebtn" aria-label="Pause encounter">Ⅱ</button><div class="diagnostics"></div><div class="aim">+</div><div class="vitals"><small>HEALTH</small> <b></b></div><div class="ammo"><small>PISTOL</small> <b></b> <small>/ ∞</small></div><div class="touch"><div class="stick">MOVE</div><div><button data-touch="swap">SWAP</button><button data-touch="use">USE</button><button data-touch="fire">FIRE</button></div></div>';
+    '<div class="objective"></div><button class="pausebtn" aria-label="Pause encounter">Ⅱ</button><div class="diagnostics"></div><div class="aim">+</div><div class="vitals"><small>HEALTH</small> <b></b></div><div class="ammo"><small>PISTOL</small> <b></b> <small>/ ∞</small></div>';
   host.append(hud);
   const el = (s: string) => hud.querySelector<HTMLElement>(s)!;
   let health = saved?.health ?? 100,
@@ -286,6 +287,12 @@ export async function play(
     reload = saved?.reload ?? 0,
     step = 0,
     held = false,
+    touchFire = false,
+    touchSprint = false,
+    precision = false,
+    crouching = false,
+    ads = 0,
+    stance = 0,
     paused = false,
     dead = false,
     aimX = 0,
@@ -379,6 +386,7 @@ export async function play(
     if (paused) return;
     paused = true;
     dead = reason !== "pause";
+    touch.reset();
     held = false;
     keys.clear();
     aimX = aimY = 0;
@@ -627,30 +635,6 @@ export async function play(
     },
     opt,
   );
-  let touchX = 0,
-    touchY = 0;
-  canvas.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (e.pointerType === "touch") {
-        canvas.setPointerCapture(e.pointerId);
-        touchX = e.clientX;
-        touchY = e.clientY;
-      }
-    },
-    opt,
-  );
-  canvas.addEventListener(
-    "pointermove",
-    (e) => {
-      if (e.pointerType === "touch" && canvas.hasPointerCapture(e.pointerId)) {
-        look((e.clientX - touchX) * 2, (e.clientY - touchY) * 2);
-        touchX = e.clientX;
-        touchY = e.clientY;
-      }
-    },
-    opt,
-  );
   let oldAlpha: number | null = null,
     oldBeta: number | null = null;
   if (settings.gyro)
@@ -671,30 +655,47 @@ export async function play(
       },
       opt,
     );
-  const stick = el(".stick");
-  function stickMove(e: PointerEvent) {
-    const r = stick.getBoundingClientRect();
-    aimX = T.MathUtils.clamp((e.clientX - r.left - r.width / 2) / 32, -1, 1);
-    aimY = T.MathUtils.clamp((r.top + r.height / 2 - e.clientY) / 32, -1, 1);
-  }
-  stick.onpointerdown = (e) => {
-    stick.setPointerCapture(e.pointerId);
-    stickMove(e);
-  };
-  stick.onpointermove = (e) => {
-    if (stick.hasPointerCapture(e.pointerId)) stickMove(e);
-  };
-  stick.onlostpointercapture = () => {
-    aimX = aimY = 0;
-  };
-  el("[data-touch=fire]").onpointerdown = (e) => {
-    el("[data-touch=fire]").setPointerCapture(e.pointerId);
-    held = true;
-    shoot();
-  };
-  el("[data-touch=fire]").onlostpointercapture = () => (held = false);
-  el("[data-touch=use]").onclick = interact;
-  el("[data-touch=swap]").onclick = () => swap(!usingLauncher);
+  const touch = mountTouch(
+    hud,
+    {
+      move(x, y, run) {
+        aimX = x;
+        aimY = y;
+        touchSprint = run;
+      },
+      look(x, y) {
+        if (!paused)
+          look(x * (precision ? 1.05 : 2), y * (precision ? 1.05 : 2));
+      },
+      action(action, active) {
+        switch (action) {
+          case "fire":
+            touchFire = active;
+            if (active) shoot();
+            break;
+          case "aim":
+            precision = active;
+            break;
+          case "crouch":
+            crouching = active;
+            break;
+          case "reload":
+            if (active) loading();
+            break;
+          case "swap":
+            if (active) swap(!usingLauncher);
+            break;
+          case "jump":
+            if (active && height <= 0.001) jump = 5.1;
+            break;
+          case "use":
+            if (active) interact();
+            break;
+        }
+      },
+    },
+    true,
+  );
   el(".pausebtn").onclick = () => end("pause");
   function resize() {
     camera.aspect = innerWidth / innerHeight;
@@ -791,7 +792,21 @@ export async function play(
       Math.sin(elapsed * 53) * shake * 0.4,
       "YXZ",
     );
-    const speed = (keys.has("ShiftLeft") ? 10 : 6.7) * dt;
+    const speed =
+      (crouching
+        ? 3.2
+        : precision
+          ? 4.7
+          : touchSprint || keys.has("ShiftLeft")
+            ? 10
+            : 6.7) * dt;
+    const nextAds = T.MathUtils.damp(ads, precision ? 1 : 0, 17, dt);
+    if (Math.abs(nextAds - ads) > 0.0001) {
+      ads = nextAds;
+      camera.fov = 73 - 23 * ads;
+      camera.updateProjectionMatrix();
+    }
+    stance = T.MathUtils.damp(stance, crouching ? 1 : 0, 16, dt);
     move(
       camera.position,
       (-Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed,
@@ -805,16 +820,20 @@ export async function play(
       sfx("step");
       step -= Math.PI;
     }
-    camera.position.y = 1.68 + height + Math.sin(step * 2) * 0.025 * moving;
-    if (held || pad?.buttons[7]?.pressed) shoot();
+    camera.position.y =
+      1.68 - stance * 0.68 + height + Math.sin(step * 2) * 0.025 * moving;
+    if (held || touchFire || pad?.buttons[7]?.pressed) shoot();
     gun.flash.visible = shot > 0.18;
     fill.intensity = gun.flash.visible ? 45 : 0;
     gun.g.rotation.x =
       shot * 0.97 -
       (reload > 0 ? 0.6 * Math.sin((reload / 1.05) * Math.PI) : 0);
     gun.g.position.z = -0.56 + shot * 0.3;
-    gun.g.position.x = 0.24 + Math.cos(step) * 0.013 * moving;
-    gun.g.position.y = -0.24 + Math.sin(step) * 0.011 * moving;
+    gun.g.rotation.y = 0.23 * (1 - ads);
+    gun.g.rotation.z = -0.055 * (1 - ads);
+    launcher.position.x = 0.27 - 0.2 * ads;
+    gun.g.position.x = 0.24 * (1 - ads) + Math.cos(step) * 0.013 * moving;
+    gun.g.position.y = -0.24 + 0.086 * ads + Math.sin(step) * 0.011 * moving;
     for (const [i, e] of enemies.entries()) {
       if (e.hp <= 0) {
         if (e.death > 0) {
@@ -991,6 +1010,7 @@ export async function play(
     },
     dispose() {
       paused = true;
+      touch.dispose();
       abort.abort();
       renderer.setAnimationLoop(null);
       ambience(false);

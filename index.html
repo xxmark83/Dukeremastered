@@ -7,6 +7,14 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#111313" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Duke 3D" />
     <title>Duke Nukem 3D · Ultra Remastered</title>
     <link rel="icon" href="/mark.svg" />
   </head>
@@ -21,6 +29,14 @@
         </div>
         <div class="status"><span></span>SYSTEM ONLINE</div>
         <div class="utility">
+          <button
+            id="install"
+            aria-label="Install app"
+            title="Install app"
+            hidden
+          >
+            <i data-icon="install"></i>
+          </button>
           <button id="audio" aria-label="Toggle audio">
             <i data-icon="audio"></i><span>AUDIO ON</span></button
           ><button id="screen" aria-label="Toggle fullscreen">

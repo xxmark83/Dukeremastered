@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "Duke Nukem 3D · Ultra Remastered",
+  "short_name": "Duke 3D",
+  "description": "Play the Hollywood boulevard encounter and your locally imported L.A. Meltdown campaign.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#101313",
+  "theme_color": "#111313",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/duke-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/duke-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/duke-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

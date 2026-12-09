@@ -106,8 +106,24 @@ index b7a09cd..d960a08 100644
          }
      }
  
+diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
+index c0e1e3d..23fa34a 100644
+--- a/source/build/src/sdlayer.cpp
++++ b/source/build/src/sdlayer.cpp
+@@ -1288,6 +1288,11 @@ static void SetWindowGrab(SDL_Window *pWindow, int const clipToWindow)
+ static inline char grabmouse_low(char a)
+ {
+ #if !defined EDUKE32_TOUCH_DEVICES
++#ifdef __EMSCRIPTEN__
++    // Touch HUD pointers require absolute coordinates and simultaneous pointer capture.
++    if (a && EM_ASM_INT({ return Module.usesTouchHUD ? 1 : 0; }))
++        return 0;
++#endif
+     /* FIXME: Maybe it's better to make sure that grabmouse_low
+        is called only when a window is ready?                */
+     if (sdl_window)
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index c40b977..c0ca9e4 100644
+index c40b977..97c59a6 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
 @@ -817,6 +817,35 @@ static void G_ReadGLFrame(void)
@@ -169,7 +185,18 @@ index c40b977..c0ca9e4 100644
          }
      }
      else
-@@ -1183,6 +1221,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -934,6 +972,10 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ 
+         vr = Blrintf(float(vr) * tanf(ud.fov * (fPI/360.f)));
+ 
++#ifdef __EMSCRIPTEN__
++        if (EM_ASM_INT({ return Module.touchPrecision ? 1 : 0; }))
++            vr = mulscale16(vr, F16(0.69));
++#endif
+         if (!r_usenewaspect)
+             renderSetAspect(vr, yxaspect);
+         else
+@@ -1183,6 +1225,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
  #ifdef DEBUG_MIRRORS_ONLY
              bitmap_set(gotpic, MIRROR);
  #else
@@ -181,7 +208,7 @@ index c40b977..c0ca9e4 100644
              yax_preparedrawrooms();
              renderDrawRoomsQ16(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),CAMERA(sect));
              yax_drawrooms(G_DoSpriteAnimations, CAMERA(sect), 0, smoothRatio);
-@@ -1193,8 +1236,67 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -1193,8 +1240,67 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
              G_DoSpriteAnimations(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
  #ifdef LEGACY_ROR
              drawing_ror = 0;
@@ -249,7 +276,7 @@ index c40b977..c0ca9e4 100644
  #endif
          }
  
-@@ -6613,6 +6715,9 @@ void drawframe_do(void)
+@@ -6613,6 +6719,9 @@ void drawframe_do(void)
          G_DrawBackground();
  
      G_DisplayRest(smoothratio);
@@ -259,7 +286,7 @@ index c40b977..c0ca9e4 100644
  
      g_frameJustDrawn = true;
      g_lastFrameEndTime = timerGetNanoTicks();
-@@ -7224,6 +7329,18 @@ MAIN_LOOP_RESTART:
+@@ -7224,6 +7333,18 @@ MAIN_LOOP_RESTART:
          G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
      }
  
@@ -279,7 +306,7 @@ index c40b977..c0ca9e4 100644
      {
          G_NewGame(ud.m_volume_number, ud.m_level_number, ud.m_player_skill);
 diff --git a/source/duke3d/src/player.cpp b/source/duke3d/src/player.cpp
-index e9bb71d..b997d84 100644
+index e9bb71d..405e22c 100644
 --- a/source/duke3d/src/player.cpp
 +++ b/source/duke3d/src/player.cpp
 @@ -2477,6 +2477,15 @@ void P_DisplayWeapon(void)
@@ -330,3 +357,31 @@ index e9bb71d..b997d84 100644
  
          if ((!pPlayer->return_to_center && thisPlayer.horizRecenter) || (pPlayer->q16horiz >= F16(99.9) && pPlayer->q16horiz <= F16(100.1)))
          {
+@@ -3575,6 +3601,27 @@ void P_GetInput(int const playerNum)
+     else if (weaponSelection == gamefunc_Weapon_1-1)
+         weaponSelection = 0;
+ 
++#ifdef __EMSCRIPTEN__
++    // Read one atomic snapshot. Short button taps survive until the simulation polls.
++    float touch[5] = {};
++    EM_ASM({
++        if (Module.readTouch) Module.readTouch(HEAPF32.subarray($0 >> 2, ($0 >> 2) + 5));
++    }, touch);
++    int const buttons = (int)touch[4];
++    int const touchSpeed = (buttons & 32) ? NORMALKEYMOVE * 2 : NORMALKEYMOVE;
++    input.svel -= lrint(scaleToInterval(touch[0] * touchSpeed));
++    input.fvel += lrint(scaleToInterval(touch[1] * touchSpeed));
++    input.q16avel = fix16_sadd(input.q16avel, fix16_from_float(touch[2]));
++    input.q16horz = fix16_sadd(input.q16horz, fix16_from_float(touch[3]));
++    if (buttons & 1) localInput.bits |= BIT(SK_FIRE);
++    if (buttons & 2) localInput.bits |= BIT(SK_OPEN);
++    if (buttons & 4) localInput.bits |= BIT(SK_JUMP);
++    if (buttons & 8) localInput.bits |= BIT(SK_CROUCH);
++    if (buttons & 16) weaponSelection = 12;
++    if (buttons & 32) localInput.bits |= BIT(SK_RUN);
++    if (touch[3] != 0) localInput.bits |= BIT(SK_AIMMODE);
++#endif
++
+     if (weaponSelection && (localInput.bits & SK_WEAPON_MASK) == 0)
+         localInput.bits |= (weaponSelection << SK_WEAPON_BITS);
+ 

@@ -15,7 +15,7 @@ This is an independent, noncommercial browser project. Duke Nukem, the original 
 | Three.js | npm three 0.187.0 | MIT. See public/licenses/three.txt. |
 | Basis transcoder | Distributed with Three.js from Binomial Basis Universal | Apache 2.0. See public/licenses/basis-apache-2.txt and public/basis/README.md. |
 | Barlow, Barlow Condensed, IBM Plex Mono | Self-hosted WOFF and WOFF2 from Fontsource | SIL Open Font License 1.1. Full notices are in public/licenses. |
-| Menu mark, icons and grit | Authored SVG paths and seeded procedural image | Project-specific interface elements. |
+| Menu mark, touch glyphs, PWA launcher icons and grit | Authored SVG paths and seeded procedural image | Project-specific interface elements. |
 
 “Build Engine & Tools” Copyright (c) 1993–1997 Ken Silverman. Ken Silverman's official web site is http://www.advsys.net/ken. See the included buildlic.txt for license information.
 

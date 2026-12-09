@@ -26,6 +26,9 @@ const defaults = {
   dof: false,
   blur: false,
   gyro: false,
+  leftHanded: false,
+  touchSize: 49,
+  touchOpacity: 0.82,
   diagnostics: false,
   classic: false,
 };

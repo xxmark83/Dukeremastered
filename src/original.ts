@@ -1,3 +1,4 @@
+import { mountTouch } from "./touch";
 import { localData, inspectGrp } from "./archive";
 import { originalRenderer } from "./original-render";
 import { settings } from "./settings";
@@ -9,6 +10,9 @@ type FS = {
 };
 type Module = {
   awaitingInput: boolean;
+  usesTouchHUD: boolean;
+  touchPrecision?: boolean;
+  readTouch?: (out: Float32Array) => void;
   initialLevel: number;
   modernActors?: boolean;
   onActors?: (v: Float32Array) => void;
@@ -95,6 +99,7 @@ async function boot() {
   };
   window.Module = {
     awaitingInput: true,
+    usesTouchHUD: matchMedia("(pointer:coarse)").matches,
     initialLevel: level,
     modernActors: !!renderer,
     onActors: renderer?.actors,
@@ -185,38 +190,75 @@ async function boot() {
   requestAnimationFrame(draw);
   src.addEventListener("click", () => {
     src.focus();
-    src.requestPointerLock?.()?.catch(() => {});
+    if (!window.Module.usesTouchHUD)
+      src.requestPointerLock?.()?.catch(() => {});
   });
   window.addEventListener("pagehide", () => renderer?.dispose());
-  document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((b) => {
-    const code = b.dataset.key!,
-      num = (
-        {
-          ArrowUp: 38,
-          ArrowDown: 40,
-          ArrowLeft: 37,
-          ArrowRight: 39,
-          ControlLeft: 17,
-          Space: 32,
-        } as Record<string, number>
-      )[code];
-    function key(down: boolean) {
-      window.dispatchEvent(
-        new KeyboardEvent(down ? "keydown" : "keyup", {
-          code,
-          key: code,
-          keyCode: num,
-          which: num,
-          bubbles: true,
-        }),
-      );
+  if (window.Module.usesTouchHUD) {
+    let x = 0,
+      y = 0,
+      dx = 0,
+      dy = 0,
+      held = 0,
+      tapped = 0;
+    const bits = { fire: 1, use: 2, jump: 4, crouch: 8, swap: 16 } as const;
+    function clear() {
+      x = y = dx = dy = held = tapped = 0;
+      window.Module.touchPrecision = false;
     }
-    b.onpointerdown = (e) => {
-      b.setPointerCapture(e.pointerId);
-      key(true);
+    const touch = mountTouch(
+      document.body,
+      {
+        move(side, forward, sprint) {
+          x = side;
+          y = forward;
+          held = sprint ? held | 32 : held & ~32;
+          if (side || forward) window.Module.awaitingInput = false;
+        },
+        look(horizontal, vertical) {
+          window.Module.awaitingInput = false;
+          const scale =
+            settings.sensitivity * (window.Module.touchPrecision ? 0.58 : 1);
+          dx += horizontal * scale * 1.3;
+          dy -= vertical * scale * 0.4;
+        },
+        action(action, active) {
+          window.Module.awaitingInput = false;
+          if (action === "aim") {
+            window.Module.touchPrecision = active;
+            return;
+          }
+          if (action === "reload") return;
+          const bit = bits[action];
+          if (active) {
+            held |= bit;
+            tapped |= bit;
+          } else held &= ~bit;
+        },
+      },
+      false,
+    );
+    window.Module.readTouch = (out) => {
+      out[0] = x;
+      out[1] = y;
+      out[2] = dx;
+      out[3] = dy;
+      out[4] = held | tapped;
+      dx = dy = tapped = 0;
     };
-    b.onlostpointercapture = () => key(false);
-  });
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clear();
+    });
+    window.addEventListener(
+      "pagehide",
+      () => {
+        touch.dispose();
+        clear();
+      },
+      { once: true },
+    );
+  }
 }
 void boot().catch((e) => {
   msg.textContent = e.message;
