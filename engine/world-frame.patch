@@ -279,7 +279,7 @@ index c40b977..c0ca9e4 100644
      {
          G_NewGame(ud.m_volume_number, ud.m_level_number, ud.m_player_skill);
 diff --git a/source/duke3d/src/player.cpp b/source/duke3d/src/player.cpp
-index e9bb71d..1cd88f0 100644
+index e9bb71d..b997d84 100644
 --- a/source/duke3d/src/player.cpp
 +++ b/source/duke3d/src/player.cpp
 @@ -2477,6 +2477,15 @@ void P_DisplayWeapon(void)
@@ -298,7 +298,23 @@ index e9bb71d..1cd88f0 100644
      if (VM_OnEvent(EVENT_DISPLAYWEAPON, pPlayer->i, screenpeek) == 0)
      {
  #ifndef EDUKE32_STANDALONE
-@@ -3289,7 +3298,15 @@ void P_UpdateAngles(int const playerNum, input_t &input)
+@@ -3252,6 +3261,15 @@ void P_UpdateAngles(int const playerNum, input_t &input)
+ 
+     auto scaleToInterval = [=](double x) { return x * REALGAMETICSPERSEC / ((double)timerGetNanoTickRate() / min<double>(elapsedInputTicks, timerGetNanoTickRate())); };
+ 
++#ifdef __EMSCRIPTEN__
++    // SDL can report a cursor-warp delta when the canvas first grabs the pointer.
++    // Ignore look deltas until this canvas receives its first player gesture.
++    if (EM_ASM_INT({return Module.awaitingInput===true ? 1 : 0;})) {
++        input.q16horz=0; input.q16avel=0;
++        if (pPlayer->q16horiz<=F16(-90) || pPlayer->q16horiz>=F16(290))
++            pPlayer->q16horiz=F16(100);
++    }
++#endif
+     int const movementLocked = P_CheckLockedMovement(playerNum);
+ 
+     if ((movementLocked & IL_NOTHING) != IL_NOTHING)
+@@ -3289,7 +3307,15 @@ void P_UpdateAngles(int const playerNum, input_t &input)
      }
      else if (pPlayer->return_to_center > 0 || thisPlayer.horizRecenter)
      {

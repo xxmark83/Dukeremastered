@@ -8,6 +8,7 @@ type FS = {
   stat: (s: string) => { mtime: Date };
 };
 type Module = {
+  awaitingInput: boolean;
   initialLevel: number;
   modernActors?: boolean;
   onActors?: (v: Float32Array) => void;
@@ -47,6 +48,7 @@ window.addEventListener(
 );
 src.addEventListener("pointerdown", () => {
   mouseEngaged = true;
+  if (window.Module) window.Module.awaitingInput = false;
 });
 const mtimes = new Map<string, number>();
 let saves: Record<string, Uint8Array> = {};
@@ -92,6 +94,7 @@ async function boot() {
     src.focus();
   };
   window.Module = {
+    awaitingInput: true,
     initialLevel: level,
     modernActors: !!renderer,
     onActors: renderer?.actors,
@@ -150,6 +153,14 @@ async function boot() {
         if (e.code === "F8") compare.click();
         else document.querySelector<HTMLButtonElement>("#back")!.click();
       }
+    },
+    true,
+  );
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.isTrusted && !["F8", "F10", "Escape"].includes(e.code))
+        window.Module.awaitingInput = false;
     },
     true,
   );

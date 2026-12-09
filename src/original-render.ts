@@ -5,7 +5,7 @@ import { buildMesh } from "./build-mesh";
 const shader = `
 struct Params {cam:vec4f, lens:vec4f, fx:vec4f}; @group(0) @binding(0) var<uniform> u:Params;
 @group(0) @binding(1) var source:texture_2d<f32>; @group(0) @binding(2) var samp:sampler;
-@group(0) @binding(7) var skyline:texture_2d<f32>; @group(0) @binding(6) var sceneDepth:texture_depth_2d; @group(0) @binding(3) var atlas:texture_2d<f32>; @group(0) @binding(4) var coverage:texture_2d<f32>; @group(0) @binding(5) var<uniform> emitters:array<vec4f,16>;
+@group(0) @binding(8) var properties:texture_2d<f32>; @group(0) @binding(7) var skyline:texture_2d<f32>; @group(0) @binding(6) var sceneDepth:texture_depth_2d; @group(0) @binding(3) var atlas:texture_2d<f32>; @group(0) @binding(4) var coverage:texture_2d<f32>; @group(0) @binding(5) var<uniform> emitters:array<vec4f,16>;
 struct Vertex { @location(1) @interpolate(flat) tile:f32, @builtin(position) pos:vec4f,@location(0) world:vec3f };
 @vertex fn world(@location(0) vtx:vec4f)->Vertex{let p=vtx.xyz;let v=p-u.cam.xyz;let f=vec2f(cos(u.cam.w),sin(u.cam.w));let d=dot(v.xy,f);var o:Vertex;
 o.pos=vec4f(dot(v.xy,vec2f(-f.y,f.x))*u.lens.x,-v.z*u.lens.y+d*u.lens.z,d-.014,d);o.tile=vtx.w;o.world=p;return o;}
@@ -17,14 +17,22 @@ let pixels=textureDimensions(coverage);let covered=textureLoad(coverage,clamp(ve
 let cls=i32(round(covered*255.));let t=i32(i.tile);var id=1;var cell=vec2f(0);var amount=0.;var rough=.7;
 switch(t){case 827,346,880,884:{id=2;amount=.70;rough=.41;}case 757,742,814,1204,245,821,743:{cell=vec2f(1,0);id=3;amount=.72;}case 815,372,268:{cell=vec2f(1,1);id=4;amount=.75;rough=.28;}case 852:{id=6;rough=.09;}default:{}}
 let plane=select(select(i.world.yz,i.world.xz,abs(normal.y)>abs(normal.x)),i.world.xy,abs(normal.z)>.65);
-let suv=cell*.5+clamp(fract(plane*.78),vec2f(.003),vec2f(.997))*.5;
-let albedo=textureSampleLevel(atlas,samp,suv,0).rgb;
+var tileUV=fract(plane*.78);
+let tangentEye=select(select(view.yz,view.xz,abs(normal.y)>abs(normal.x)),view.xy,abs(normal.z)>.65);
+if(cls==id && cls>1 && cls<5 && dist<4.){
+let delta=tangentEye*.009/max(.27,abs(dot(normal,view)))/6.;var layer=0.;var prev=tileUV;var before=0.;
+for(var j=0;j<6;j++){let height=1.-textureSampleLevel(properties,samp,cell*.5+clamp(tileUV,vec2f(.003),vec2f(.997))*.5,0).b;
+if(layer>=height){let weight=clamp((layer-height)/max(.001,layer-height+before),0.,1.);tileUV=mix(tileUV,prev,weight);break;}
+before=height-layer;prev=tileUV;tileUV-=delta;layer+=1./6.;}}
+let suv=cell*.5+clamp(tileUV,vec2f(.003),vec2f(.997))*.5;
+let props=textureSampleLevel(properties,samp,suv,0).rgb;rough=clamp(rough*(.6+props.r),.06,.94);
+let albedo=textureSampleLevel(atlas,samp,suv,0).rgb*props.g;
 let lum=dot(c,vec3f(.2126,.7152,.0722));
-let relief=dot(albedo,vec3f(.2126,.7152,.0722));
+let relief=props.b;
 let detailN=normalize(normal+vec3f(dpdx(relief),dpdy(relief),0)*1.6);
 var surface=mix(c,albedo*(.48+lum*1.52),amount);
 if(cls==5){return vec4f(sky(uv),1.);}
-let pulse=max(0.,u.fx.x)*abs(dot(detailN,view))/(1.+dist*dist*.45);
+let pulse=abs(u.fx.x)*abs(dot(detailN,view))/(1.+dist*dist*.45);
 var light=vec3f(.80,.86,.98)+vec3f(1.65,.84,.30)*pulse;var spec=vec3f(0);
 for(var j=0u;j<16u;j++){let e=emitters[j];if(e.w<=0.){break;} let delta=e.xyz-i.world;let d2=dot(delta,delta)+.015;
 let fall=e.w/(1.+d2*.9);let l=normalize(delta);light+=vec3f(1.7,.67,.23)*fall*(.23+abs(dot(detailN,l)));
@@ -46,7 +54,7 @@ let gap=w-.014/max(.00001,1.-dep);if(gap>0.&&gap<.15+f32(k)*.04){wet=textureSamp
 if(cls==6){let distort=vec2f(sin(i.world.x*7.+u.fx.y*1.3),cos(i.world.y*9.-u.fx.y))*.002;surface=mix(c,textureSampleLevel(source,samp,clamp(uv+distort,vec2f(0),vec2f(1)),0).rgb,.68)*vec3f(.84,.99,1.04);id=6;wet+=sky(vec2f(uv.x,1.-uv.y))*.14;}
 let shaded=grade(surface*light+wet+spec+rim*vec3f(.12,.17,.23));return vec4f(mix(grade(c),shaded,select(0.,1.,cls==id && cls>1)),1.);}
 @vertex fn fullscreen(@builtin(vertex_index) n:u32)->@builtin(position) vec4f{let v=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(v[n],.9999,1);}
-@fragment fn base(@builtin(position) p:vec4f)->@location(0) vec4f{let c=textureSample(source,samp,p.xy/u.fx.zw).rgb;return vec4f(grade(c),1);}
+@fragment fn base(@builtin(position) p:vec4f)->@location(0) vec4f{let uv=p.xy/u.fx.zw;let c=textureSample(source,samp,uv).rgb;let m=vec2i(textureDimensions(coverage));let cl=textureLoad(coverage,clamp(vec2i(uv*vec2f(m)),vec2i(0),m-1),0).r;return vec4f(select(grade(c),sky(uv),round(cl*255.)==5.),1.);}
 `;
 export async function originalRenderer(
   canvas: HTMLCanvasElement,
@@ -69,6 +77,7 @@ export async function originalRenderer(
         { binding: 5, visibility: 2, buffer: {} },
         { binding: 6, visibility: 2, texture: { sampleType: "depth" } },
         { binding: 7, visibility: 2, texture: {} },
+        { binding: 8, visibility: 2, texture: {} },
       ],
     }),
     pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
@@ -153,9 +162,10 @@ export async function originalRenderer(
     image.close();
     return tex;
   }
-  const [atlas, skyline] = await Promise.all([
+  const [atlas, skyline, properties] = await Promise.all([
     imageTexture("/art/materials.webp"),
     imageTexture("/art/skyline.webp"),
+    imageTexture("/art/surface-properties.webp"),
   ]);
 
   const lights = device.createBuffer({
@@ -308,6 +318,7 @@ export async function originalRenderer(
             { binding: 5, resource: { buffer: lights } },
             { binding: 6, resource: predepth.createView() },
             { binding: 7, resource: skyline.createView() },
+            { binding: 8, resource: properties.createView() },
           ],
         });
       }
@@ -321,7 +332,7 @@ export async function originalRenderer(
       previous = now;
       params.set(
         [
-          settings.reflections ? shot : -0.00001,
+          settings.reflections ? shot : -(shot + 0.00001),
           now / 1000,
           canvas.width,
           canvas.height,

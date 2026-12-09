@@ -52,13 +52,13 @@ o.n=vec3f(a.n.z*cf-a.n.x*sf,a.n.z*sf+a.n.x*cf,-a.n.y);o.c=a.c;o.pos=world;o.m=a.
 let reload=select(0.,sin(clamp((kick-5.)/20.,0.,1.)*3.14159),kick>5.);let rot=.21;
 let x=p.x*cos(rot)+p.z*sin(rot);let z=p.z*cos(rot)-p.x*sin(rot);let y=p.y+(-z)*recoil*.22;
 p=vec3f(x*.83+.205+a.pose.y*.001,(y*.83-.23-reload*.12)+(a.pose.z-70.)*.002,z*.83-.55+recoil*.04);
-let d=-p.z;o.p=vec4f(p.x*1.52*u.fx.w/u.fx.z,p.y*1.52,.001*d,d);if(a.m.z==8.&&recoil==0.){o.p=vec4f(2,2,2,1);}
-o.c=a.c;o.n=a.n;o.m=a.m;o.pos=p;o.gun=1.;return o;}
+let d=-p.z;o.p=vec4f(p.x*1.52*u.fx.w/u.fx.z,p.y*1.52,.001*d-.00005,d);if(a.m.z==8.&&recoil==0.){o.p=vec4f(2,2,2,1);}
+o.c=a.c;o.n=vec3f(a.n.x*cos(rot)+a.n.z*sin(rot),a.n.y,a.n.z*cos(rot)-a.n.x*sin(rot));o.m=a.m;o.pos=p;o.gun=1.;return o;}
 @fragment fn shade(a:V)->@location(0) vec4f{let uv=a.p.xy/u.fx.zw;let dims=textureDimensions(mask);
 if((a.gun<.5&&textureLoad(mask,clamp(vec2i(uv*vec2f(dims)),vec2i(0),vec2i(dims)-1),0).r<.001)||(a.gun>.5&&uv.y>.85&&textureLoad(mask,clamp(vec2i(uv*vec2f(dims)),vec2i(0),vec2i(dims)-1),0).r<.001)){discard;}
 let n=normalize(a.n);let key=normalize(vec3f(-.5,.75,.49));let view=normalize(select(u.cam.xyz-a.pos,-a.pos,a.gun>.5));let diffuse=max(0.,dot(n,key));let spec=pow(max(0.,dot(n,normalize(key+view))),mix(68.,8.,a.m.y));var lit=a.c*(vec3f(.28,.33,.41)+diffuse*vec3f(1.05,.89,.73))+mix(vec3f(.07),a.c,a.m.x)*spec;
 for(var j=0u;j<16u;j++){let e=emitters[j];if(e.w<=0.){break;}let delta=e.xyz-select(a.pos,u.cam.xyz,a.gun>.5);lit+=a.c*vec3f(1.5,.52,.18)*e.w/(dot(delta,delta)+.8);}
-let reflection=reflect(-view,n);let env=textureSampleLevel(sky,samplerLinear,vec2f(fract(atan2(reflection.z,reflection.x)/6.2831853+.5),.5-asin(clamp(reflection.y,-1.,1.))/3.14159),0).rgb;lit+=env*(.13+a.m.x*.8)+vec3f(.09,.12,.15)*pow(1.-abs(dot(n,view)),3.)*a.m.x;lit+=a.c*vec3f(1.1,.48,.18)*u.fx.x;if(a.m.z==8.){lit=vec3f(3.,1.45,.21);}return vec4f(pow(lit/(lit+.62),vec3f(.4545)),1.);}
+let reflection=reflect(-view,n);let env=textureSampleLevel(sky,samplerLinear,vec2f(fract(atan2(reflection.z,reflection.x)/6.2831853+.5),.5-asin(clamp(reflection.y,-1.,1.))/3.14159),0).rgb;lit+=env*env*mix(vec3f(.035),a.c,a.m.x)*(.8+a.m.x)+vec3f(.05,.07,.10)*pow(1.-abs(dot(n,view)),3.)*a.m.x;lit+=a.c*vec3f(1.1,.48,.18)*abs(u.fx.x);if(a.m.z==8.){lit=vec3f(3.,1.45,.21);}return vec4f(pow(lit/(lit+.62),vec3f(.4545)),1.);}
 `;
 export async function makeModels(
   device: GPUDevice,
@@ -94,7 +94,7 @@ export async function makeModels(
       depthStencil: {
         format: "depth24plus",
         depthWriteEnabled: true,
-        depthCompare: name === "pistol" ? "always" : "less",
+        depthCompare: "less",
       },
     });
   const [actor, pistol, trooper, gun] = await Promise.all([

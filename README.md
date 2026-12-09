@@ -35,7 +35,7 @@ The project pins revision `6fef34c698c40706e88e025f3abcbecf8f00bfc5`. It compile
 
 The local engine patch streams camera and weapon state, clipped opaque surface tags, visible sector boundaries, wall endpoints, sampled slope heights, enemy transforms and effect emitters. JavaScript copies retained state before WASM memory can grow. Reused GPU vertex buffers hold the triangulated sectors and portal bands. The original sprite and HUD coverage mask preserves overlays when replacing selected world materials.
 
-The native renderer uses a depth prepass, material relief, dynamic relighting, a city panorama, screen-space wet reflections, water distortion, near-depth occlusion, GLB pistol/pig-cop presentation and compute-driven sparks. Live explosion and flame emitters drive lights and volume integration. F8 returns to the underlying software renderer. The classic renderer also handles fallback when the native pipeline cannot initialize.
+The native renderer uses a depth prepass, bounded six-step parallax occlusion on selected near surfaces, packed roughness and ambient occlusion, dynamic relighting, a city panorama, screen-space wet reflections, water distortion, near-depth occlusion, GLB pistol/pig-cop presentation and compute-driven sparks. Live explosion and flame emitters drive lights and volume integration. F8 returns to the underlying software renderer. The classic renderer also handles fallback when the native pipeline cannot initialize.
 
 Source and component terms are in [ASSETS.md](ASSETS.md). To rebuild the engine, activate Emscripten 6.0.5 and run `engine/build.sh`.
 
