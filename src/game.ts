@@ -1,3 +1,8 @@
+import {
+  createTexturedSentinel,
+  fitSidearm,
+  loadBoulevardModels,
+} from "./boulevard-models";
 import { createWeather } from "./weather";
 import { createSentinel } from "./sentinel";
 import { mountTouch } from "./touch";
@@ -113,15 +118,17 @@ export async function play(
     compressed = new KTX2Loader()
       .setTranscoderPath("/basis/")
       .detectSupport(renderer);
-  const [facade, env, pistol, trooper, panorama] = await Promise.all([
-    compressed
-      .loadAsync("/art/facade.ktx2")
-      .catch(() => loader.loadAsync("/art/facade.webp")),
-    loader.loadAsync("/art/hollywood.webp"),
-    models.loadAsync("/models/pistol.glb"),
-    models.loadAsync("/models/trooper.glb"),
-    loader.loadAsync("/art/skyline.webp"),
-  ]);
+  const [facade, env, pistol, trooper, panorama, boulevardModels] =
+    await Promise.all([
+      compressed
+        .loadAsync("/art/facade.ktx2")
+        .catch(() => loader.loadAsync("/art/facade.webp")),
+      loader.loadAsync("/art/hollywood.webp"),
+      models.loadAsync("/models/pistol.glb"),
+      models.loadAsync("/models/trooper.glb"),
+      loader.loadAsync("/art/skyline.webp"),
+      loadBoulevardModels(models),
+    ]);
   panorama.colorSpace = T.SRGBColorSpace;
   panorama.mapping = T.EquirectangularReflectionMapping;
   scene.background = panorama;
@@ -136,6 +143,7 @@ export async function play(
     settings.reflections,
     facade,
     settings.weather,
+    boulevardModels,
   );
   const weather = createWeather(
     scene,
@@ -145,11 +153,22 @@ export async function play(
   );
   world.door.castShadow = true;
   const gun = {
-    g: pistol.scene,
+    g: pistol.scene.getObjectByName("ServicePistol") ?? pistol.scene,
     flash: pistol.scene.getObjectByName("MuzzleFlash")!,
     slide: pistol.scene.getObjectByName("Slide")!,
     support: pistol.scene.getObjectByName("SupportHand")!,
   };
+  if (boulevardModels.sidearm && gun.g.getObjectByName("GripHand")) {
+    for (const node of gun.g.children)
+      node.visible = [
+        "Slide",
+        "GripHand",
+        "SupportHand",
+        "MuzzleFlash",
+      ].includes(node.name);
+    for (const node of gun.slide.children) node.visible = false;
+    gun.g.add(fitSidearm(boulevardModels.sidearm, gun.slide));
+  }
   camera.add(gun.g);
   gun.g.position.set(0.24, -0.24, -0.56);
   gun.g.rotation.y = 0.23;
@@ -180,7 +199,12 @@ export async function play(
     [6, -29],
     [19, 2],
   ].map(([x, z], i) => {
-    const sentinel = i === 0 ? createSentinel() : undefined;
+    const sentinel =
+      i === 0
+        ? (boulevardModels.sentinel &&
+            createTexturedSentinel(boulevardModels.sentinel)) ||
+          createSentinel()
+        : undefined;
     const g = sentinel?.g ?? cloneRig(trooper.scene);
     const a = {
       g,
@@ -374,6 +398,7 @@ export async function play(
   }
   const kills = () => enemies.filter((e) => e.hp <= 0).length;
   function hudUpdate() {
+    world.cacheIndicator.visible = !secret;
     gun.g.visible = !usingLauncher;
     launcher.visible = usingLauncher;
     el(".ammo small").textContent = usingLauncher ? "RPG" : "PISTOL";
@@ -444,7 +469,10 @@ export async function play(
     }
     if (
       !secret &&
-      Math.hypot(camera.position.x + 12.5, camera.position.z - 16) < 2.2
+      Math.hypot(
+        camera.position.x - world.cache.position.x,
+        camera.position.z - world.cache.position.z,
+      ) < 2.2
     ) {
       secret = true;
       rocketCount += 3;

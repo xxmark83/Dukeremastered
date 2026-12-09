@@ -1,3 +1,4 @@
+import { fitModel, type BoulevardModels } from "./boulevard-models.ts";
 import * as T from "three/webgpu";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { reflector, texture, mix, vec2 } from "three/tsl";
@@ -147,6 +148,7 @@ export function createWorld(
   reflections: boolean,
   facadeTex: T.Texture,
   weather: Weather,
+  assets: BoulevardModels,
 ) {
   const staticRoot = new T.Group();
   scene.add(staticRoot);
@@ -433,7 +435,22 @@ export function createWorld(
       );
   }
   box(staticRoot, 13.2, 9, 5, 1.9, 8, 0.6, black);
-  lamp("CINEMA", "#430e15", "#ff573f", 13.2, 9, 5.33, 1.83, 7.9, 0, true);
+  if (assets["cinema-sign"]) {
+    const sign = fitModel(assets["cinema-sign"], 7.6, "y", 0, false);
+    sign.position.set(13.2, 9, 5.63);
+    sign.traverse((object) => {
+      if (
+        object instanceof T.Mesh &&
+        object.material instanceof T.MeshStandardMaterial
+      ) {
+        object.material.emissiveMap = object.material.map;
+        object.material.emissive.set(0xff964a);
+        object.material.emissiveIntensity = 0.9;
+      }
+    });
+    staticRoot.add(sign);
+  } else
+    lamp("CINEMA", "#430e15", "#ff573f", 13.2, 9, 5.33, 1.83, 7.9, 0, true);
   point(10.5, 3.65, 5.2, 0xff853c, 148, 23);
   point(-4.2, 2.9, 10.1, 0x61baf2, 46, 11);
   point(20, 2, 2, 0x24dbe8, 75, 15);
@@ -460,19 +477,22 @@ export function createWorld(
   car.position.set(3.2, 0, 6);
   car.rotation.y = -0.37;
   staticRoot.add(car);
-  box(car, 0, 0.68, 0, 2.18, 0.7, 4.8, black);
-  box(car, 0, 1.23, -0.2, 1.96, 0.6, 2.25, metal);
-  box(car, 0, 1.58, -0.2, 1.8, 0.14, 2, black);
-  for (const x of [-1.04, 1.04]) {
-    box(car, x, 0.85, -0.22, 0.11, 0.44, 2.15, cream);
-    for (const z of [-1.48, 1.48]) {
-      oval(car, x, 0.43, z, 0.21, 0.45, 0.45, black);
-      oval(car, x * 1.12, 0.43, z, 0.1, 0.24, 0.24, metal);
+  if (assets.sedan) car.add(fitModel(assets.sedan, 4.8, "z", Math.PI / 2));
+  else {
+    box(car, 0, 0.68, 0, 2.18, 0.7, 4.8, black);
+    box(car, 0, 1.23, -0.2, 1.96, 0.6, 2.25, metal);
+    box(car, 0, 1.58, -0.2, 1.8, 0.14, 2, black);
+    for (const x of [-1.04, 1.04]) {
+      box(car, x, 0.85, -0.22, 0.11, 0.44, 2.15, cream);
+      for (const z of [-1.48, 1.48]) {
+        oval(car, x, 0.43, z, 0.21, 0.45, 0.45, black);
+        oval(car, x * 1.12, 0.43, z, 0.1, 0.24, 0.24, metal);
+      }
     }
-  }
-  for (const s of [-1, 1]) {
-    box(car, s * 0.39, 1.73, -0.22, 0.67, 0.2, 0.35, s > 0 ? blue : red);
-    box(car, s * 0.73, 0.76, 2.42, 0.51, 0.21, 0.05, gold);
+    for (const s of [-1, 1]) {
+      box(car, s * 0.39, 1.73, -0.22, 0.67, 0.2, 0.35, s > 0 ? blue : red);
+      box(car, s * 0.73, 0.76, 2.42, 0.51, 0.21, 0.05, gold);
+    }
   }
   walls.push({ x: 3.2, z: 6, w: 3, d: 4.7 });
   for (let i = 0; i < 40; i++) {
@@ -673,6 +693,23 @@ export function createWorld(
     b.add(cap);
     return b;
   });
+  const cache = new T.Group();
+  cache.position.set(-12.5, 0.2, 16);
+  staticRoot.add(cache);
+  if (assets["energy-crate"])
+    cache.add(fitModel(assets["energy-crate"], 1.32, "x", -0.16));
+  else box(cache, 0, 0.29, 0, 1.32, 0.56, 0.67, metal);
+  walls.push({ x: cache.position.x, z: cache.position.z, w: 1.26, d: 0.66 });
+  const cacheIndicator = box(
+    scene,
+    -12.5,
+    0.79,
+    16.33,
+    0.24,
+    0.045,
+    0.045,
+    glow(0x20ffab, 1.7),
+  );
   const exit = box(scene, 23, 1.45, 2, 0.18, 1, 1, glow(0x20ffab, 2));
   archGeometry.dispose();
   function cover(x: number, z: number) {
@@ -680,7 +717,7 @@ export function createWorld(
     if (x > 11.1 && x < 24 && Math.abs(z - 2) < 5.3) return 4.2;
     return 0;
   }
-  return { walls, panes, barrels, exit, door, cover };
+  return { walls, panes, barrels, exit, door, cover, cache, cacheIndicator };
 }
 export function alien() {
   const g = new T.Group(),
@@ -857,6 +894,10 @@ export function weapon() {
   bevel(0, 0.15, 0.13, 0.045, 0.048, 0.045, 0.008, dark);
   bevel(0, -0.087, -0.085, 0.057, 0.024, 0.13, 0.009, body);
   bevel(0, -0.042, -0.145, 0.05, 0.093, 0.027, 0.009, body);
+  const gripHand = new T.Group();
+  gripHand.name = "GripHand";
+  g.add(gripHand);
+  const firstGripPart = g.children.length;
   oval(g, 0.032, -0.118, 0.115, 0.096, 0.141, 0.094, rubber);
   for (let i = 0; i < 4; i++) {
     const f = oval(
@@ -874,6 +915,7 @@ export function weapon() {
   oval(g, 0.063, -0.164, 0.28, 0.097, 0.097, 0.24, rubber);
   const cuff = bevel(0.051, -0.169, 0.22, 0.186, 0.155, 0.052, 0.025, body);
   cuff.rotation.z = 0.13;
+  for (const part of g.children.slice(firstGripPart)) gripHand.add(part);
   const supportHand = new T.Group();
   supportHand.name = "SupportHand";
   g.add(supportHand);

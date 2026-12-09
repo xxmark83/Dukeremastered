@@ -122,6 +122,27 @@ test("binary assets are valid WASM, GLB and KTX2 files", async () => {
     "ab4b5458203230",
   );
 });
+test("textured Boulevard models fit the offline asset budget", async () => {
+  const names = ["sentinel", "sidearm", "sedan", "energy-crate", "cinema-sign"];
+  let bytes = 0;
+  for (const name of names) {
+    const glb = await readFile("public/models/boulevard/" + name + ".glb");
+    bytes += glb.length;
+    assert.equal(glb.toString("ascii", 0, 4), "glTF");
+    assert.equal(glb.readUInt32LE(8), glb.length);
+    const doc = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
+    assert.ok(
+      doc.materials.some(
+        (material) =>
+          material.normalTexture &&
+          material.pbrMetallicRoughness?.baseColorTexture &&
+          material.pbrMetallicRoughness?.metallicRoughnessTexture,
+      ),
+      name,
+    );
+  }
+  assert.ok(bytes < 8 * 1024 * 1024, "Keep the five game models below 8 MiB");
+});
 test("public assets exclude original game archives and maps", async () => {
   const entries = await readdir("public", { recursive: true });
   assert.deepEqual(
