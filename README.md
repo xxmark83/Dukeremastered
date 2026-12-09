@@ -31,6 +31,9 @@ Touch anywhere on the movement half to place the stick. Push farther forward to 
 
 ## Run and deploy
 
+The menu footer shows the release version from `package.json` and the seven-character Git revision of the build. Vercel uses its commit environment variable. Source archives built without Git show `local`.
+
+
 Use Node 24, then run `npm ci` and `npm run dev`. The development server listens on port 3000. Use HTTPS or localhost for WebGPU, motion sensors and pointer capture.
 
 `npm run build` type-checks the application and produces `dist/`. `npm run preview` serves the production output. Vercel can import the project directory using the checked-in Vite configuration with output directory `dist`. All runtime resources are served from the same origin. Shader compilation, texture transcoding and original game-data access happen on the client.
