@@ -13,10 +13,12 @@ import {
   time,
   mx_noise_float,
   smoothstep,
+  uniform,
 } from "three/tsl";
 import { RaymarchingBox } from "three/addons/tsl/utils/Raymarching.js";
 /** Integrate density from the box entry to its exit, front to back. */
-export function fireVolume(steps: number, smoke = false) {
+export function fireVolume(steps: number, smoke = false, dust = false) {
+  const opacity = uniform(1);
   const mat = new MeshBasicNodeMaterial({
     side: BackSide,
     transparent: true,
@@ -35,20 +37,22 @@ export function fireVolume(steps: number, smoke = false) {
         .add(turbulence)
         .mul(4)
         .clamp(0, 1)
-        .mul(smoothstep(0.5, 0.3, p.y))
+        .mul(float(1).sub(smoothstep(0.3, 0.5, p.y)))
         .mul(smoothstep(-0.5, -0.4, p.y));
       const hot = density.mul(1.3).sub(p.y.add(0.26)).clamp(0, 1);
-      const c = smoke
-        ? mix(
-            vec3(0.091, 0.09, 0.096),
-            vec3(0.29, 0.181, 0.113),
-            float(0.5).sub(p.y),
-          )
-        : mix(
-            vec3(0.09, 0.076, 0.067),
-            mix(vec3(2, 0.13, 0.015), vec3(3.2, 1.52, 0.26), hot),
-            hot.mul(2).clamp(0, 1),
-          );
+      const c = dust
+        ? mix(vec3(0.24, 0.158, 0.1), vec3(0.59, 0.43, 0.27), p.y.add(0.5))
+        : smoke
+          ? mix(
+              vec3(0.091, 0.09, 0.096),
+              vec3(0.29, 0.181, 0.113),
+              float(0.5).sub(p.y),
+            )
+          : mix(
+              vec3(0.09, 0.076, 0.067),
+              mix(vec3(2, 0.13, 0.015), vec3(3.2, 1.52, 0.26), hot),
+              hot.mul(2).clamp(0, 1),
+            );
       const alpha = float(1).sub(
         density
           .mul(ds)
@@ -59,8 +63,8 @@ export function fireVolume(steps: number, smoke = false) {
       sum.rgb.addAssign(c.mul(alpha).mul(trans));
       sum.a.addAssign(alpha.mul(trans));
     });
-    return vec4(sum.rgb.div(sum.a.max(0.001)), sum.a);
+    return vec4(sum.rgb.div(sum.a.max(0.001)), sum.a.mul(opacity));
   })();
   const mesh = new Mesh(new BoxGeometry(1, 1, 1), mat);
-  return mesh;
+  return Object.assign(mesh, { opacity });
 }

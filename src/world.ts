@@ -248,20 +248,25 @@ export function createWorld(
   for (const side of [-1, 1]) {
     box(staticRoot, side * 13, 0.08, 0, 5, 0.24, 98, pavement);
     for (let i = 0; i < 9; i++) {
-      const z = 42 - i * 10,
+      const alley = side === 1 && (i === 3 || i === 5);
+      const z = 42 - i * 10 + (alley ? (i === 3 ? 1.65 : -1.65) : 0),
         h = 8 + r() * 13,
         x = side * 20;
       if ((i === 4 && side === 1) || (side === -1 && (i === 2 || i === 3)))
         continue;
-      solid(x, h / 2, z, 12, h, 9.85, brick);
+      const width = alley ? 6.55 : 9.85;
+      solid(x, h / 2, z, 12, h, width, brick);
       box(staticRoot, x + side * 0.8, h + 0.9, z, 9.6, 1.8, 8.6, brick);
       box(staticRoot, x + side * 1.1, h + 2, z - 0.7, 7.5, 0.45, 6.7, metal);
-      const facade = new T.Mesh(new T.PlaneGeometry(9.84, h), facadeMat);
+      const facade = new T.Mesh(
+        new T.PlaneGeometry(width - 0.01, h),
+        facadeMat,
+      );
       facade.position.set(side * 13.97, h / 2, z);
       facade.rotation.y = (-side * Math.PI) / 2;
       staticRoot.add(facade);
       for (const story of [3.7, h - 0.3])
-        box(staticRoot, side * 13.83, story, z, 0.36, 0.15, 9.95, metal);
+        box(staticRoot, side * 13.83, story, z, 0.36, 0.15, width + 0.1, metal);
       if (i % 2 === 0) {
         for (let floor = 1; floor < 4; floor++) {
           const y = h * (0.24 + floor * 0.175);
@@ -386,8 +391,17 @@ export function createWorld(
   );
   // Walk-in picture palace on the east sidewalk.
   solid(24, 5, 2, 0.6, 10, 10, brick);
-  solid(19, 5, -3, 10, 10, 0.5, brick);
-  solid(19, 5, 7, 10, 10, 0.5, brick);
+  const serviceGates = [-3, 7].map((z) => {
+    solid(14.98, 5, z, 1.96, 10, 0.5, brick);
+    solid(21.86, 5, z, 4.28, 10, 0.5, brick);
+    box(staticRoot, 17.99, 6.7, z, 4.08, 6.6, 0.5, brick);
+    box(staticRoot, 18, 3.18, z, 4.15, 0.12, 0.62, brass);
+    const gate = box(scene, 18, 1.65, z, 4.08, 3.3, 0.26, metal);
+    gate.receiveShadow = true;
+    const stripMaterial = glow(0x50cbd6, 0.45);
+    box(scene, 18, 3.3, z + Math.sign(z) * 0.27, 2, 0.07, 0.08, stripMaterial);
+    return { gate, stripMaterial };
+  });
   box(staticRoot, 19, 4.5, 2, 11, 0.4, 10, metal);
   box(staticRoot, 19, 0.08, 2, 10, 0.2, 10, pavement);
   box(staticRoot, 17, 9, 2, 6, 8, 10, brick);
@@ -407,33 +421,118 @@ export function createWorld(
   for (const z of [-1.65, 5.65])
     box(staticRoot, 21.74, 0.94, z, 1.35, 1.65, 1.35, metal).rotation.y =
       Math.PI / 4;
-  box(staticRoot, 13.2, 4.3, 2, 4, 1.35, 11, cream);
-  lamp(
-    "MIDNIGHT SHOW",
-    "#e4ac68",
-    "#31241c",
-    11.16,
-    4.29,
-    2,
-    10.5,
-    1.1,
-    -Math.PI / 2,
+  const marquee = new T.Group();
+  scene.add(marquee);
+  box(marquee, 13.2, 4.3, 2, 4, 1.35, 11, cream);
+  marquee.add(
+    lamp(
+      "MIDNIGHT SHOW",
+      "#e4ac68",
+      "#31241c",
+      11.16,
+      4.29,
+      2,
+      10.5,
+      1.1,
+      -Math.PI / 2,
+    ),
   );
-  lamp("HOLLYWOOD", "#36261b", "#ffca73", 13.2, 4.32, 7.53, 3.95, 1.12);
-  for (const y of [3.58, 5.02, 5.18]) {
-    box(staticRoot, 13.1, y, 2, 4.4, 0.08, 11.3, red);
+  marquee.add(
+    lamp("HOLLYWOOD", "#36261b", "#ffca73", 13.2, 4.32, 7.53, 3.95, 1.12),
+  );
+  const bulbRows = [3.58, 5.02, 5.18];
+  const bulbs = new T.InstancedMesh(
+    new T.SphereGeometry(0.068, 8, 6),
+    gold,
+    bulbRows.length * 26,
+  );
+  const bulbTransform = new T.Matrix4();
+  for (const [row, y] of bulbRows.entries()) {
+    box(marquee, 13.1, y, 2, 4.4, 0.08, 11.3, red);
     for (let i = 0; i < 26; i++)
-      oval(
-        staticRoot,
-        10.94,
-        y - 0.09,
-        -3.3 + i * 0.42,
-        0.068,
-        0.07,
-        0.07,
-        gold,
+      bulbs.setMatrixAt(
+        row * 26 + i,
+        bulbTransform.makeTranslation(10.94, y - 0.09, -3.3 + i * 0.42),
       );
   }
+  marquee.add(bulbs);
+  const anchor = vec(13.2, 4.3, 2);
+  for (const node of marquee.children) node.position.sub(anchor);
+  const relay = box(
+    scene,
+    10.96,
+    1.68,
+    3.8,
+    0.26,
+    0.62,
+    0.78,
+    glow(0xff3b24, 2.45),
+  );
+  const relayLabel = lamp(
+    "CANOPY RELAY",
+    "#442219",
+    "#ff8962",
+    10.8,
+    2.13,
+    3.8,
+    1.36,
+    0.31,
+    -Math.PI / 2,
+  );
+  scene.add(relayLabel);
+  const pieces = new T.Group();
+  scene.add(pieces);
+  const debris = Array.from({ length: 18 }, (_, index) => {
+    const z = -3.3 + index * 0.62;
+    const x = 11.6 + Math.sin(index * 3.7) * 1.14;
+    const mesh = box(
+      pieces,
+      x,
+      0.19,
+      z,
+      0.5 + r() * 0.8,
+      0.18 + r() * 0.48,
+      0.18 + r() * 0.91,
+      index % 3 === 0 ? cream : metal,
+    );
+    mesh.castShadow = true;
+    mesh.rotation.set(r() * 0.8, r() * 4, r() * 0.8);
+    return { mesh, y: mesh.position.y, offset: r() * 0.4 };
+  });
+  const marqueeLight = point(10.5, 3.65, 5.2, 0xff853c, 148, 23);
+  marquee.traverse((object) => {
+    if (object instanceof T.Mesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
+  const collapsedBounds = { x: 13.13, z: 2, w: 2.6, d: 10.8 };
+  let canopyDown = false;
+  function showCollapse(progress: number, clock: number) {
+    const collapsed = progress > 0;
+    canopyDown = collapsed;
+    relay.visible = relayLabel.visible = !collapsed;
+    pieces.visible = collapsed;
+    const fall = Math.min(1, progress) ** 2;
+    marquee.position.copy(anchor).addScaledVector(vec(-0.68, -3.13, 0), fall);
+    marquee.rotation.set(0.095 * fall, 0, 0.091 * fall);
+    for (const entry of debris) {
+      const drop = Math.max(
+        0,
+        Math.min(1, (progress - entry.offset) / (1 - entry.offset)),
+      );
+      entry.mesh.position.y =
+        entry.y + (1 - drop * drop) * (1.9 + entry.offset * 3);
+    }
+    const flicker = Math.sin(clock * 4.1) + Math.sin(clock * 7.3) > 0.42;
+    marqueeLight.position.y = 3.65 - 2.85 * fall;
+    marqueeLight.intensity = collapsed ? (flicker ? 49 : 31) : 148;
+    for (const { gate, stripMaterial } of serviceGates) {
+      gate.position.y = 1.65 + fall * 3.45;
+      stripMaterial.emissiveIntensity = collapsed ? 2.7 : 0.45;
+    }
+  }
+  showCollapse(0, 0);
   box(staticRoot, 13.2, 9, 5, 1.9, 8, 0.6, black);
   if (assets["cinema-sign"]) {
     const sign = fitModel(assets["cinema-sign"], 7.6, "y", 0, false);
@@ -451,7 +550,6 @@ export function createWorld(
     staticRoot.add(sign);
   } else
     lamp("CINEMA", "#430e15", "#ff573f", 13.2, 9, 5.33, 1.83, 7.9, 0, true);
-  point(10.5, 3.65, 5.2, 0xff853c, 148, 23);
   point(-4.2, 2.9, 10.1, 0x61baf2, 46, 11);
   point(20, 2, 2, 0x24dbe8, 75, 15);
   point(-11, 4, -18, 0x00b2ea, 120, 23);
@@ -714,10 +812,26 @@ export function createWorld(
   archGeometry.dispose();
   function cover(x: number, z: number) {
     if (x < -13.6 && x > -22.6 && z > 6.8 && z < 27.2) return 4.4;
-    if (x > 11.1 && x < 24 && Math.abs(z - 2) < 5.3) return 4.2;
+    if (x > (canopyDown ? 14 : 11.1) && x < 24 && Math.abs(z - 2) < 5.3)
+      return 4.2;
     return 0;
   }
-  return { walls, panes, barrels, exit, door, cover, cache, cacheIndicator };
+  return {
+    walls,
+    panes,
+    barrels,
+    exit,
+    door,
+    cover,
+    cache,
+    cacheIndicator,
+    marquee,
+    pieces,
+    relay,
+    collapsedBounds,
+    serviceGates,
+    showCollapse,
+  };
 }
 export function alien() {
   const g = new T.Group(),

@@ -46,6 +46,8 @@ export type Saved = {
   rockets?: number;
   launcher?: boolean;
   door?: number;
+  collapseTime?: number;
+  relayHealth?: number;
   secret?: boolean;
   x: number;
   z: number;
@@ -192,6 +194,22 @@ export async function play(
     plume.scale.set(2.4, 5.6, 2.1);
     scene.add(plume);
   }
+  const dust = fireVolume(q.shadow ? 12 : 7, true, true);
+  dust.visible = false;
+  scene.add(dust);
+  const scout = new T.Group();
+  scene.add(scout);
+  const droneShell = material(0x48515b, 0.64, 0.41);
+  box(scout, 0, 0, 0, 1.05, 0.29, 0.61, droneShell);
+  for (const side of [-1, 1]) {
+    box(scout, side * 0.77, 0.04, 0, 0.57, 0.11, 0.14, droneShell);
+    box(scout, side * 1.04, 0.04, 0, 0.54, 0.15, 0.49, droneShell);
+    box(scout, side * 1.04, 0.01, 0.27, 0.15, 0.07, 0.07, glow(0x79cfff, 2));
+  }
+  const search = new T.SpotLight(0xb7e6ff, 0, 24, 0.38, 0.55, 2);
+  scout.add(search);
+  scene.add(search.target);
+  scout.visible = false;
   const enemies = [
     [-2, 11],
     [7, -6],
@@ -303,6 +321,8 @@ export async function play(
     usingLauncher = saved?.launcher ?? false,
     doorSlide = saved?.door ?? 0,
     doorOpen = doorSlide > 0,
+    collapseTime = saved?.collapseTime ?? 0,
+    relayHealth = saved?.relayHealth ?? 3,
     secret = saved?.secret ?? false,
     shake = 0;
   const blast = fireVolume(q.shadow ? 20 : 10);
@@ -397,6 +417,13 @@ export async function play(
     }
   }
   const kills = () => enemies.filter((e) => e.hp <= 0).length;
+  function behindMarquee() {
+    return (
+      camera.position.x > 14.5 &&
+      camera.position.z > -3 &&
+      camera.position.z < 7
+    );
+  }
   function hudUpdate() {
     world.cacheIndicator.visible = !secret;
     gun.g.visible = !usingLauncher;
@@ -411,7 +438,16 @@ export async function play(
     el(".objective").textContent =
       kills() < 5
         ? "CLEAR THE BOULEVARD  ·  " + kills() + " / 5"
-        : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
+        : collapseTime && !behindMarquee()
+          ? "FRONT BLOCKED  ·  ENTER THROUGH A SIDE ALLEY"
+          : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
+  }
+  function insideRubble(x: number, z: number, r = 0) {
+    const bounds = world.collapsedBounds;
+    return (
+      Math.abs(x - bounds.x) < bounds.w / 2 + r &&
+      Math.abs(z - bounds.z) < bounds.d / 2 + r
+    );
   }
   function collide(x: number, z: number, r = 0.35) {
     return (
@@ -421,7 +457,15 @@ export async function play(
         (b) =>
           Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r,
       ) ||
-      (Math.abs(x - 14) < 0.12 + r &&
+      (collapseTime > 0 && insideRubble(x, z, r)) ||
+      (collapseTime < 1 &&
+        world.serviceGates.some(
+          ({ gate }) =>
+            Math.abs(x - gate.position.x) < 2.05 + r &&
+            Math.abs(z - gate.position.z) < 0.25 + r,
+        )) ||
+      (!collapseTime &&
+        Math.abs(x - 14) < 0.12 + r &&
         Math.abs(z - world.door.position.z) < 1.98 + r) ||
       world.panes.some(
         (b) =>
@@ -461,7 +505,10 @@ export async function play(
     hudUpdate();
   }
   function interact() {
-    if (Math.hypot(camera.position.x - 14, camera.position.z - 2) < 3.8) {
+    if (
+      !collapseTime &&
+      Math.hypot(camera.position.x - 14, camera.position.z - 2) < 3.8
+    ) {
       if (doorOpen && Math.abs(camera.position.x - 14) < 0.7) return;
       doorOpen = !doorOpen;
       sfx("reload");
@@ -502,6 +549,29 @@ export async function play(
       fx.smoke(e.g.position.clone().add(vec(0, 1.4, 0)));
     }
   }
+  function damageRelay(amount: number) {
+    if (collapseTime) return;
+    relayHealth = Math.max(0, relayHealth - amount);
+    fx.burst(world.relay.position, false);
+    if (relayHealth > 0) return;
+    collapseTime = 0.001;
+    const b = world.collapsedBounds;
+    if (insideRubble(camera.position.x, camera.position.z, 0.35))
+      camera.position.x =
+        b.x + Math.sign(camera.position.x - b.x || -1) * (b.w / 2 + 0.38);
+    for (const enemy of enemies) {
+      if (insideRubble(enemy.g.position.x, enemy.g.position.z, 0.35))
+        enemy.g.position.x =
+          b.x + Math.sign(enemy.g.position.x - b.x || 1) * (b.w / 2 + 0.38);
+    }
+    const at = vec(11.9, 1, 2.1);
+    fx.burst(at, true);
+    sfx("boom", 0.2, camera.position.distanceTo(at));
+    shake = 0.055;
+    world.door.visible = false;
+    for (const pane of world.panes) pane.visible = false;
+    hudUpdate();
+  }
   function explode(at: T.Vector3, energy: number) {
     const distance = camera.position.distanceTo(at);
     sfx(
@@ -541,6 +611,7 @@ export async function play(
       health -= Math.ceil((3.6 - distance) * 9);
       if (health <= 0) end("dead");
     }
+    if (world.relay.position.distanceTo(at) < 4.8) damageRelay(3);
     hudUpdate();
   }
   function shoot() {
@@ -581,6 +652,9 @@ export async function play(
     ray.setFromCamera(new T.Vector2(), camera);
     const targets: T.Object3D[] = [
       world.door,
+      world.relay,
+      world.marquee,
+      world.pieces,
       ...world.barrels,
       ...world.panes,
       ...enemies.filter((e) => e.hp > 0).map((e) => e.g),
@@ -592,7 +666,9 @@ export async function play(
     )[0];
     if (hit) {
       const e = enemies.find((e) => e.g.getObjectById(hit.object.id));
-      if (e) {
+      if (hit.object === world.relay) {
+        damageRelay(1);
+      } else if (e) {
         damage(e, 1, hit.point);
         sfx("armor", Math.sin(e.g.rotation.y - yaw), hit.distance);
         fx.burst(hit.point, false);
@@ -772,6 +848,39 @@ export async function play(
     elapsed += dt;
     doorSlide = T.MathUtils.damp(doorSlide, doorOpen ? 1 : 0, 4, dt);
     world.door.position.z = 2 + doorSlide * 4.25;
+    if (collapseTime) {
+      collapseTime = Math.min(14, collapseTime + dt);
+      world.showCollapse(Math.min(1, collapseTime), elapsed);
+      dust.visible = collapseTime < 5.6;
+      if (dust.visible) {
+        const age = collapseTime;
+        dust.position.set(
+          11.2 - age * 0.62,
+          0.58 + age * 0.087,
+          2.1 + age * 0.31,
+        );
+        dust.scale.set(3.2 + age * 1.45, 1.25 + age * 0.32, 7.2 + age * 0.53);
+        dust.opacity.value =
+          T.MathUtils.smoothstep(age, 0, 0.21) *
+          (1 - T.MathUtils.smoothstep(age, 1.1, 5.6)) *
+          0.68;
+      }
+    }
+    const sweep = (elapsed % 25) / 25;
+    scout.visible = sweep < 0.59;
+    scout.position.set(
+      -14 + sweep * 56,
+      12 + Math.sin(sweep * 7) * 1.25,
+      -13 + sweep * 19,
+    );
+    scout.rotation.y = 0.27;
+    search.intensity = scout.visible ? 195 : 0;
+    search.target.position.set(
+      scout.position.x + 2 * Math.sin(sweep * 15),
+      0,
+      scout.position.z + 1.2,
+    );
+
     shock.value = Math.max(0, shock.value - dt * 1.6);
     shake *= Math.exp(-dt * 9);
     blastAge += dt;
@@ -810,6 +919,12 @@ export async function play(
       const solid = ray.intersectObjects(
         [
           ...world.barrels.filter((b) => b.visible),
+          ...[
+            world.relay,
+            world.marquee,
+            world.pieces,
+            ...world.serviceGates.map(({ gate }) => gate),
+          ].filter((o) => o.visible),
           ...scene.children.filter(
             (o) => o instanceof T.Mesh && o.receiveShadow,
           ),
@@ -884,6 +999,14 @@ export async function play(
     );
     height = Math.max(0, height + jump * dt);
     jump = height > 0 ? jump - 12 * dt : 0;
+    if (collapseTime && kills() === 5) {
+      const objective = el(".objective");
+      const instruction = !behindMarquee()
+        ? "FRONT BLOCKED  ·  ENTER THROUGH A SIDE ALLEY"
+        : "ACTIVATE THE BOX OFFICE SWITCH  ·  E";
+      if (objective.textContent !== instruction)
+        objective.textContent = instruction;
+    }
     const moving = Math.hypot(forward, side);
     step += moving * dt * 9;
     if (step > Math.PI) {
@@ -1000,7 +1123,10 @@ export async function play(
       fx.smoke(fire);
     const prompt = el(".aim");
     let use = "";
-    if (Math.hypot(camera.position.x - 14, camera.position.z - 2) < 3.8)
+    if (
+      !collapseTime &&
+      Math.hypot(camera.position.x - 14, camera.position.z - 2) < 3.8
+    )
       use = doorOpen ? "Close door" : "Open door";
     else if (
       kills() === 5 &&
@@ -1009,6 +1135,11 @@ export async function play(
       use = "Activate switch";
     prompt.textContent = use ? "[E] " + use : "+";
     prompt.classList.toggle("use", !!use);
+  }
+  if (collapseTime) {
+    world.showCollapse(Math.min(1, collapseTime), elapsed);
+    world.door.visible = false;
+    for (const pane of world.panes) pane.visible = false;
   }
   hudUpdate();
   ambience(true);
@@ -1104,6 +1235,8 @@ export async function play(
         rockets: rocketCount,
         launcher: usingLauncher,
         door: doorSlide,
+        collapseTime,
+        relayHealth,
         secret,
         x: camera.position.x,
         z: camera.position.z,
